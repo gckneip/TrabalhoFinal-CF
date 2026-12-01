@@ -28,7 +28,7 @@
 # Todos os parâmetros ficam nesta célula, com a decisão que os justifica. Nenhum número "mágico"
 # aparece depois no código.
 #
-# **Arquivos necessários:** `dataset_vazamentos_12meses_Net3.csv` e `Net3.inp`.
+# **Arquivos necessários:** `datasets/main_dataset.csv` e `Net3.inp`.
 # - **No Colab:** monte o Google Drive e coloque os dois arquivos em `PASTA_PROJETO`. As saídas também
 #   ficam no Drive, para que os notebooks das estratégias (abertos em outras sessões) consigam lê-las.
 # - **Local:** os caminhos relativos à pasta `trabalho/` são usados automaticamente.
@@ -54,11 +54,11 @@ if EM_COLAB:
     from google.colab import drive
     drive.mount("/content/drive")
     PASTA_PROJETO = "/content/drive/MyDrive/trab_final_net3"   # <- ajuste se necessário
-    CAMINHO_CSV = f"{PASTA_PROJETO}/dataset_vazamentos_12meses_Net3.csv"
+    CAMINHO_CSV = f"{PASTA_PROJETO}/datasets/main_dataset.csv"
     CAMINHO_INP = f"{PASTA_PROJETO}/Net3.inp"
 else:
     PASTA_PROJETO = os.path.abspath(os.path.join(os.getcwd(), "..")) if os.path.basename(os.getcwd()) == "notebooks" else os.getcwd()
-    CAMINHO_CSV = os.path.join(PASTA_PROJETO, "dataset_vazamentos_12meses_Net3.csv")
+    CAMINHO_CSV = os.path.join(PASTA_PROJETO, "datasets", "main_dataset.csv")
     CAMINHO_INP = os.path.join(PASTA_PROJETO, "net3_inp", "Net3.inp")
 
 PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas")
