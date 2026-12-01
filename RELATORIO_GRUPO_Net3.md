@@ -12,10 +12,14 @@ Documento de acompanhamento para o grupo. Vai do início (leitura dos dados) at�
 - **Melhor resposta clássica**: **13 sensores** detectam e distinguem os 25 vazamentos detectáveis (heurística gulosa com busca local). Não está provado que 13 é o mínimo.
 - **Setorização**: testamos 3 setores e "B / resto". Para o objetivo de mínimo de sensores, ela **piora** o resultado (16 e 21 sensores, contra 13 na rede inteira).
 - **QUBO**: a restrição exata ("cada par separado por pelo menos τ") exigiria cerca de 3 260 qubits de folga. Por isso a função foi **aproximada por uma regressão quadrática**, ajustada numa amostra aleatória de configurações.
-- **QAOA (22 qubits, Qiskit Aer)**:
+- **QAOA, Opção A — k fixo, mixer XY (22 qubits, Qiskit Aer)**:
   - Encontrou configurações viáveis com 13 sensores, mas na mesma taxa de um sorteio aleatório.
   - Com 14 sensores e 2 camadas, produziu **2,9× mais** soluções viáveis que o sorteio.
-  - Nenhum método encontrou solução com 12 sensores.
+- **QAOA, Opção B — preço por sensor, mixer R_X (22 qubits, Qiskit Aer)**:
+  - Com preço baixo (P = 1), o QAOA mirou poucos sensores (k ≈ 10–11) e ficou **pior** que o sorteio.
+  - Com preço alto (P = 4, 2 camadas), produziu **≈17× mais** soluções viáveis que o sorteio (851 contra 49 em 2000 amostras) — o melhor resultado das duas opções.
+  - Nenhum método, em nenhuma das duas opções, encontrou solução com 12 sensores.
+- **Ressalva sobre os 22 qubits**: o pool de 22 candidatos não vem de enumeração exaustiva, mas é construído pela **mesma heurística gulosa** que acha os 13 sensores, só que com uma meta mais folgada — por isso ele **já contém uma solução de 13 por construção** (seção 5.4, D13, D17). O QAOA (A e B) opera só dentro desse pool: ele mostra que consegue **amostrar** essa solução com mais eficiência que um sorteio aleatório no mesmo espaço, mas não é uma confirmação independente, fora desse espaço, de que 13 é o mínimo real entre os 88 candidatos — isso continua sendo só o resultado da heurística clássica (D20).
 
 ---
 
@@ -371,20 +375,75 @@ Figura `20_qaoa_opcao_A.png`.
 
 ### 8.4 Resposta aproximada atual
 
-> **13 sensores**, por exemplo nos nós 15, 111, 127, 129, 131, 139, 184, 195, 209, 217, 225, 243 e 253 (solução dentro do pool de 22). Eles detectam e distinguem os 25 vazamentos detectáveis com ruído de 0,1 m. Os outros 25 vazamentos não são detectáveis por nenhum sensor de pressão com esse ruído. O QAOA com 22 qubits reproduz essa resposta, mas sem vantagem sobre o sorteio em k = 13.
+> **13 sensores**, por exemplo nos nós 15, 111, 127, 129, 131, 139, 184, 195, 209, 217, 225, 243 e 253 (solução dentro do pool de 22). Eles detectam e distinguem os 25 vazamentos detectáveis com ruído de 0,1 m. Os outros 25 vazamentos não são detectáveis por nenhum sensor de pressão com esse ruído. Essa resposta é **inteiramente clássica** (guloso + busca local nos 88 candidatos, seção 5.3); as duas versões do QAOA (Opção A, seção 7–8; Opção B, seção 9) **amostram** configurações de 13 sensores dentro do pool de 22, mas não a descobrem de forma independente — o pool já é construído para conter uma solução de 13 (ressalva abaixo e em 9.2). A Opção A não supera o sorteio em k = 13; a **Opção B, com preço P = 4, amostra essas soluções ≈17× mais vezes** que o sorteio, com o mesmo orçamento — um ganho de eficiência de busca, não uma prova independente de otimalidade.
 
 ---
 
-## 9. Mapa dos scripts
+## 9. QAOA, Opção B: preço por sensor (notebook `03_QAOA_opcao_B_Net3`)
+
+Estratégia "Opção B" (D18-B, D22): em vez de fixar k e repetir o QAOA para cada valor (Opção A), aqui o
+circuito **decide sozinho quantos sensores usar**. Cada sensor custa 1, e cada "déficit" de distinção
+custa P (o preço de um par-equivalente indistinguível, em unidades de sensor):
+
+$$H_P(x) = \sum_i x_i + P\cdot\frac{\hat V(x)}{\tau}$$
+
+**Diferenças em relação à Opção A**: estado inicial |+⟩^⊗22 (todas as 2²² configurações, com qualquer
+número de sensores) em vez do estado de Dicke, e mixer **R_X padrão** em vez do mixer XY — aqui não há
+cardinalidade fixa a preservar, então o mixer "genérico" (descartado na Opção A) é exatamente o que se
+quer. Em vez de variar k, varremos o preço P.
+
+### 9.1 Resultado (P ∈ {1, 2, 4}, p ≤ 2, 2000 shots por ponto)
+
+| P | p | k esperado ⟨k⟩ | amostras viáveis / 2000 | menor k viável | V mediana |
+|---|---|---|---|---|---|
+| 1 | 1 | 10,9 | 25 | 13 | 9,65 |
+| 1 | 2 | 10,2 | 1 | 14 | 10,08 |
+| 2 | 1 | 13,0 | 222 | 13 | 3,78 |
+| 2 | 2 | 13,3 | 326 | 13 | 2,08 |
+| 4 | 1 | 13,9 | 448 | 13 | 2,15 |
+| 4 | 2 | 14,6 | **851** | 13 | **0,49** |
+| uniforme (sorteio, k ∈ [6,20]) | — | ≈13 | 49 | 13 | 17,33 |
+
+Figura `30_qaoa_opcao_B.png`: cada ponto é uma amostra (eixo x = nº de sensores, eixo y = violação
+verdadeira, em escala simétrica-log). A partir de k = 13 (linha tracejada = guloso clássico) aparecem
+pontos em V = 0; com P = 4 (verde) eles são claramente mais densos que o sorteio (cinza) na mesma faixa
+de k.
+
+### 9.2 Leitura
+
+1. **Preço baixo (P = 1) sai pior que sorteio aleatório**: o QAOA mira poucos sensores (⟨k⟩ ≈ 10–11),
+   abaixo do mínimo viável (13), e quase nenhuma amostra passa a ser aceitável.
+2. **Preço alto (P = 2 e, principalmente, P = 4) amplifica muito a taxa de soluções viáveis**: até
+   **≈17×** mais que o sorteio (851 contra 49, em P = 4, p = 2), com violação mediana caindo de 17,3
+   para 0,49.
+3. **O mínimo encontrado continua 13 sensores**, em todos os preços e no sorteio — o mesmo valor da
+   heurística gulosa (notebook 00) e da Opção A. Nenhuma amostra achou um viável com 12 ou menos.
+4. **Opção B supera a Opção A nesta rodada**: com k fixo (Opção A, D21), o QAOA ficou no nível do sorteio
+   em k = 13 e só ganhou de fato em k = 14 (2,9×). Com k livre e preço bem calibrado, a Opção B ganha de
+   forma clara e consistente, "gastando" um pouco mais de sensores (⟨k⟩ ≈ 14,6) onde o mixer XY de k fixo
+   não tinha essa liberdade.
+5. **Ressalva — circularidade residual do pool (D13, D17, D22 item 5)**: o pool de 22 não vem de força
+   bruta (a circularidade "forte" que D17 eliminou), mas vem da **mesma heurística gulosa** usada para
+   achar os 13 sensores, só que com uma meta de cobertura mais folgada (2τ em vez de τ) e parada em 22
+   nós (seção 5.4). Isso garante, por construção, que o pool contém uma solução de 13 — rodar o guloso de
+   novo só dentro do pool já devolve 13. Por isso, "o QAOA achou 13 dentro do pool" é uma afirmação mais
+   fraca do que parece: o resultado desta seção mostra que, **dado** esse pool, o QAOA amostra as
+   soluções viáveis que ele já contém com muito mais eficiência que o acaso — não que o QAOA descobriu,
+   de forma independente, que 13 é o mínimo entre os 88 candidatos. Essa continua sendo uma conjectura da
+   heurística clássica (D20), não comprovada por força bruta nem pelo QAOA.
+
+---
+
+## 10. Mapa dos scripts
 
 | arquivo | o que faz |
 |---|---|
 | `notebooks/00_base_Net3.py` / `.ipynb` | leitura e filtragem dos dados, mapa, referência diária, ΔP, matriz A, detectabilidade, formulação do problema, setorização, linha de base gulosa (13), pool de 22; salva `saidas/base_net3.pkl` |
 | `notebooks/01_formulacao_QUBO_Net3.py` / `.ipynb` | formulações F1–F4 ajustadas em amostra aleatória, validação fora da amostra, λ, QUBO → Ising e verificação; salva `saidas/qubos.pkl` |
 | `notebooks/02_QAOA_opcao_A_Net3.py` / `.ipynb` | QAOA com Dicke e mixer XY para k = 11–14, amostragem e comparação com o sorteio; salva `saidas/qaoa_opcao_A.pkl` |
-| `notebooks/03_QAOA_opcao_B_Net3.py` | Opção B, com preço por sensor e todos os k ao mesmo tempo: escrito, **ainda não executado** |
+| `notebooks/03_QAOA_opcao_B_Net3.py` / `.ipynb` | Opção B: preço por sensor, mixer R_X, todos os k ao mesmo tempo; varredura de P e amostragem; salva `saidas/qaoa_opcao_B.pkl` |
 | `notebooks/py2ipynb.py` | converte os `.py` (formato `# %%`) em `.ipynb` para o Colab |
-| [DECISOES.md](DECISOES.md) | registro completo das decisões (D01–D21), com alternativas e evidências |
+| [DECISOES.md](DECISOES.md) | registro completo das decisões (D01–D22), com alternativas e evidências |
 | [PLANO_Net3.md](PLANO_Net3.md) | plano inicial e análise do exemplo do Net1 |
 
 **Como rodar.** No Colab, copie o **conteúdo** da pasta `trabalho/` (CSV, `net3_inp/`, `notebooks/` e `saidas/`) para `MyDrive/trab_final_net3` e rode os notebooks na ordem 00 → 01 → 02. Localmente, basta Python com qiskit 2.x, qiskit-aer, scipy, pandas e matplotlib, executando a partir de `trabalho/notebooks/`. A pasta `saidas/` já traz os resultados salvos (`.pkl`) e as figuras, então é possível abrir qualquer notebook sem rodar os anteriores.

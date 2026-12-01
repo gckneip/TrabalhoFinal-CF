@@ -279,7 +279,7 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
   - **A (decisão por k crescente)**: para k = 1, 2, 3…, o QAOA com Dicke + XY minimiza a **violação** `V(x) = Σ_pares max(0, τ − D_jk(x))`, aproximada por regressão quadrática numa amostra aleatória (D17). As amostras são avaliadas com a função verdadeira. **A resposta é o primeiro k em que aparece uma configuração viável (V = 0).** Limite: não achar uma solução viável em k não prova que ela não existe.
   - **B (preço por sensor)**: `H(x) = Σ_i x_i + P · V̂(x)`, com mixer R_X e todos os k em superposição. A regressão V̂ é ajustada numa amostra com k variado. Varrer P traça a fronteira "nº de sensores × violação"; o menor k viável aparece quando P é grande.
   - Usamos a violação (déficit) e não o maximin porque ela soma **todos** os pares que faltam, é zero exatamente nas soluções viáveis e varia de forma mais suave.
-- **Status**: adotada; A e B em notebooks separados.
+- **Status**: adotada; A e B em notebooks separados. A executada e analisada em D21; B executada e analisada em D22 — com resultado melhor que A (amplificação de até ≈17× contra o sorteio, versus nenhuma amplificação de A em k = 13), com a ressalva de D22 item 5: essa amplificação é medida dentro do pool de 22, que já é construído para conter uma solução de 13.
 
 ## D19 — Avaliar o QAOA sem gabarito (proposta)
 
@@ -357,11 +357,39 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
   - O único ganho claro foi em k = 14, p = 2 (2,9× mais viáveis que o sorteio).
 - **Status**: em revisão. Próximo passo proposto: estudo de **escala** (pools menores, n = 10–18, construídos pelo mesmo critério) para medir como a amplificação do QAOA varia com n e p (D19, item 5).
 
+## D22 — Configuração e resultados do QAOA da Opção B (notebook 03, executado)
+
+- **Contexto**: a Opção B (D18-B) ficava escrita desde a formulação da QUBO "válida para qualquer k" (D16, atualização pós-D20), mas nunca tinha sido executada — o notebook 03 salvava `qaoa_opcao_B.pkl`, mas esse arquivo não existia. Esta entrada registra a primeira execução real, nos 22 qubits do pool (D13/D17), com a QUBO F2 da Opção B (D16) já recalibrada pelos notebooks 00/01 atuais.
+- **Hamiltoniano**: `H_P(x) = Σ_i x_i + (P/τ)(α·S(x) + β)`, com S(x) a QUBO F2 da Opção B (termos lineares identificáveis porque k varia) e (α, β) a calibração V ≈ αS + β do notebook 01. Convertido para Ising pelas mesmas fórmulas da Opção A (D21) e normalizado pelo maior |coeficiente|.
+- **Circuito**: estado inicial |+⟩^⊗22 (todas as configurações, qualquer k), camada de custo RZ/RZZ, **mixer R_X padrão** (ao contrário do mixer XY da Opção A, aqui ele é o desejado, porque o número de sensores deve poder variar). p = 1 e 2, grade 8×8 inicial + COBYLA (80 iterações), INTERP para p = 2, como na Opção A.
+- **Preços testados**: P ∈ {1, 2, 4} (D16: P=1 → k baixo; P=2 → k≈13; P=4 → k≈14, na amostragem clássica prévia).
+- **Avaliação**: 2000 shots por (P, p), violação verdadeira; linha de base = 2000 configurações sorteadas uniformemente com k também uniforme em [6, 20] (equivale ao QAOA com p = 0).
+- **Resultado**:
+
+  | P | p | k esperado ⟨k⟩ | amostras viáveis / 2000 | menor k viável | V mediana |
+  |---|---|---|---|---|---|
+  | 1 | 1 | 10,9 | 25 | 13 | 9,65 |
+  | 1 | 2 | 10,2 | 1 | 14 | 10,08 |
+  | 2 | 1 | 13,0 | 222 | 13 | 3,78 |
+  | 2 | 2 | 13,3 | 326 | 13 | 2,08 |
+  | 4 | 1 | 13,9 | 448 | 13 | 2,15 |
+  | 4 | 2 | 14,6 | **851** | 13 | **0,49** |
+  | uniforme (sorteio, p = 0) | — | ≈13 (faixa 6–20) | 49 | 13 | 17,33 |
+
+  Figura `30_qaoa_opcao_B.png`.
+- **Leitura**:
+  1. **P = 1 (sensor "caro") é pior que o sorteio**: o preço empurra o QAOA para k ≈ 10–11, abaixo do mínimo viável (13), então quase nenhuma amostra passa a ser aceitável (25 e depois só 1 em 2000, contra 49 do sorteio). Preço baixo demais não serve ao objetivo "mínimo de sensores que funciona", só a "poucos sensores".
+  2. **P = 2 e, principalmente, P = 4 amplificam fortemente a taxa de soluções viáveis**: 222–326 (P=2) e 448–851 (P=4) contra 49 do sorteio, um fator de amplificação de até **≈17×** (851/49) em P = 4, p = 2. A violação mediana cai de 17,33 (sorteio) para 0,49.
+  3. **O mínimo encontrado continua sendo 13 sensores**, em todos os preços e também no sorteio — o mesmo valor da heurística gulosa (notebook 00) e da Opção A (notebook 02). Nenhuma amostra, do QAOA ou do sorteio, achou uma configuração viável com 12 ou menos.
+  4. **Diferença em relação à Opção A**: com k fixo (D21/D18-A), o QAOA ficou no nível do sorteio em k = 13 (nenhuma amplificação) e só ganhou de fato em k = 14. Aqui, com k livre e um preço bem calibrado (P = 4), o QAOA ganha de forma clara e consistente — porque ele pode "gastar" um pouco mais de sensores (⟨k⟩ ≈ 14,6) exatamente onde o mixer XY de k fixo da Opção A não tinha essa liberdade.
+  5. **Ressalva importante — circularidade residual do pool (ver D13, D17)**: o pool de 22 **não** vem de enumeração exaustiva (a circularidade "forte" que D17 proibiu), mas vem da **mesma função gulosa** (`guloso_cobertura`) usada para achar os 13 sensores, só que chamada com uma meta mais exigente (2τ em vez de τ) e parada em 22 nós. Isso garante, **por construção**, que o pool contém uma solução de 13 — e de fato, rodar o guloso de novo só dentro do pool já devolve 13 (notebook 00, seção 11). Por isso, "o QAOA achou 13 dentro do pool" prova menos do que parece: o pool foi moldado para conter essa resposta. O que o experimento desta entrada mostra **sem depender dessa circularidade** é mais estreito, mas ainda real: dado o pool (que já sabidamente contém uma solução viável), o QAOA da Opção B amostra essas soluções muito mais vezes que um sorteio uniforme no mesmo espaço — um resultado sobre a **eficiência da busca quântica dentro de um espaço dado**, não uma confirmação independente de que 13 é o mínimo do problema completo de 88 candidatos (isso continua sendo só uma conjectura da heurística clássica, D20).
+- **Status**: adotada — D18-B concluída. P = 4 (p = 2) é a configuração recomendada desta formulação, com a ressalva do item 5 registrada para a seção de limitações do artigo.
+
 ---
 
 ## Decisões ainda pendentes
 
 - Critério do pool de candidatos para o objetivo "mínimo de sensores" (D17, D20): campeões × cobertura redundante × pool maior (24–26 qubits).
 - Papel da setorização diante de D20 (ela custa sensores).
-- Mixer (XY em cadeia × anel), profundidade p, otimizador e inicialização dos parâmetros.
-- Normalização do Hamiltoniano e valor de P na Opção B.
+- Mixer (XY em cadeia × anel), profundidade p, otimizador e inicialização dos parâmetros — Opção A (D21) continua em revisão.
+- Varrer P mais fino perto de 4 (e acima) na Opção B (D22), para ver se a amplificação continua subindo ou satura.
