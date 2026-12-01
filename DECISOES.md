@@ -385,11 +385,28 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
   5. **Ressalva importante — circularidade residual do pool (ver D13, D17)**: o pool de 22 **não** vem de enumeração exaustiva (a circularidade "forte" que D17 proibiu), mas vem da **mesma função gulosa** (`guloso_cobertura`) usada para achar os 13 sensores, só que chamada com uma meta mais exigente (2τ em vez de τ) e parada em 22 nós. Isso garante, **por construção**, que o pool contém uma solução de 13 — e de fato, rodar o guloso de novo só dentro do pool já devolve 13 (notebook 00, seção 11). Por isso, "o QAOA achou 13 dentro do pool" prova menos do que parece: o pool foi moldado para conter essa resposta. O que o experimento desta entrada mostra **sem depender dessa circularidade** é mais estreito, mas ainda real: dado o pool (que já sabidamente contém uma solução viável), o QAOA da Opção B amostra essas soluções muito mais vezes que um sorteio uniforme no mesmo espaço — um resultado sobre a **eficiência da busca quântica dentro de um espaço dado**, não uma confirmação independente de que 13 é o mínimo do problema completo de 88 candidatos (isso continua sendo só uma conjectura da heurística clássica, D20).
 - **Status**: adotada — D18-B concluída. P = 4 (p = 2) é a configuração recomendada desta formulação, com a ressalva do item 5 registrada para a seção de limitações do artigo.
 
+## D23 — Pool estático (sem etapa adaptativa) testado e descartado: a compressão para ~22 qubits exige um critério adaptativo
+
+- **Contexto**: a ressalva de D22 (item 5) levanta a pergunta de fundo: o pool de 22 precisa mesmo vir de um guloso **adaptativo** (a mesma família de algoritmo que resolve o problema final, só que com meta 2τ), ou dá para montá-lo com uma estatística **estática** por nó — calculada uma vez, sem olhar o que os outros nós já cobrem — e assim justificar o pool por "análise de dados" em vez de "limite de hardware"?
+- **Experimento**: implementado um critério de ranking estático combinando (a) soma da contribuição de cada nó a todos os 325 pares e (b) frequência do nó como "campeão" (um dos `top_k` melhores separadores) entre os pares mais difíceis (menor D_jk usando os 88 candidatos inteiros). O ranking é calculado **uma única vez**; o pool é o prefixo desse ranking, e o **tamanho** do pool também é decidido por dados: para assim que o próprio prefixo, usado por inteiro, já cobre todos os pares com folga R·τ (sem nenhum corte por hardware).
+- **Resultado**:
+
+  | critério | tamanho natural (sem corte de hardware) | viável se truncado em 22? | sensores necessários dentro do pool |
+  |---|---|---|---|
+  | atual — guloso **adaptativo** (`pool_cobertura_redundante`, R=2, limite 22) | 22 (o corte é o próprio critério de parada) | sim | **13** (= gabarito dos 88 candidatos) |
+  | estático (soma + campeões dos pares difíceis), R ∈ {1,5; 2,0; 2,5; 3,0} | **29 a 85** | **não** — nem usando o pool inteiro dá para cobrir todos os pares | 13–14, quando não truncado |
+  | estático, variando quantil de "pares difíceis" e `top_k` (R=2) | 34 a 39 | não testado truncado | 13–14 |
+
+  Em nenhuma variação testada o ranking estático chegou perto de 22 nós; truncar qualquer um deles em 22 produz um pool **inviável** (nem todos os 22 juntos separam todos os pares).
+- **Leitura**: cobrir os pares de vazamento com sensores depende muito de **complementaridade** entre nós — dois sensores medianos juntos podem cobrir um par que nenhum dos dois cobre sozinho. Uma estatística por nó, calculada isoladamente, não enxerga essa complementaridade; só um critério **adaptativo** (que escolhe o próximo nó olhando o que falta cobrir dado o que já foi escolhido) consegue comprimir a cobertura em poucos nós. Isso é uma propriedade estrutural do problema, não uma escolha arbitrária de implementação.
+- **Conclusão**: a circularidade fraca do pool (D22, item 5) **não é evitável mantendo o orçamento de qubits em ~22** — é o preço de caber na simulação. A narrativa correta para o artigo não é "o pool foi escolhido por análise de dados, sem limite de hardware", e sim: *testamos um critério sem nenhuma etapa adaptativa, e ele exige mais do que o dobro dos candidatos que cabem em 22 qubits (29–85, e inviável se cortado); isso mostra que comprimir para poucos qubits exige uma etapa que já "raciocina" sobre cobertura, então aceitamos a circularidade fraca do pool atual como necessária — e a mitigamos relatando-a explicitamente (D22) e validando a qualidade do pool contra o gabarito clássico (D17)*.
+- **Status**: adotada — mantém `pool_cobertura_redundante` (D13/D20) como critério de pool. Resolve parcialmente a pendência "critério do pool" (abaixo): descarta a alternativa "estática sem gabarito nem adaptação" como estratégia viável para caber em ~22–26 qubits.
+
 ---
 
 ## Decisões ainda pendentes
 
-- Critério do pool de candidatos para o objetivo "mínimo de sensores" (D17, D20): campeões × cobertura redundante × pool maior (24–26 qubits).
+- Critério do pool de candidatos para o objetivo "mínimo de sensores" (D17, D20, D23): campeões × cobertura redundante × pool maior (24–26 qubits) — descartada a alternativa puramente estática (D23).
 - Papel da setorização diante de D20 (ela custa sensores).
 - Mixer (XY em cadeia × anel), profundidade p, otimizador e inicialização dos parâmetros — Opção A (D21) continua em revisão.
 - Varrer P mais fino perto de 4 (e acima) na Opção B (D22), para ver se a amplificação continua subindo ou satura.

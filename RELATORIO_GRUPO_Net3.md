@@ -19,7 +19,7 @@ Documento de acompanhamento para o grupo. Vai do início (leitura dos dados) at�
   - Com preço baixo (P = 1), o QAOA mirou poucos sensores (k ≈ 10–11) e ficou **pior** que o sorteio.
   - Com preço alto (P = 4, 2 camadas), produziu **≈17× mais** soluções viáveis que o sorteio (851 contra 49 em 2000 amostras) — o melhor resultado das duas opções.
   - Nenhum método, em nenhuma das duas opções, encontrou solução com 12 sensores.
-- **Ressalva sobre os 22 qubits**: o pool de 22 candidatos não vem de enumeração exaustiva, mas é construído pela **mesma heurística gulosa** que acha os 13 sensores, só que com uma meta mais folgada — por isso ele **já contém uma solução de 13 por construção** (seção 5.4, D13, D17). O QAOA (A e B) opera só dentro desse pool: ele mostra que consegue **amostrar** essa solução com mais eficiência que um sorteio aleatório no mesmo espaço, mas não é uma confirmação independente, fora desse espaço, de que 13 é o mínimo real entre os 88 candidatos — isso continua sendo só o resultado da heurística clássica (D20).
+- **Ressalva sobre os 22 qubits**: o pool de 22 candidatos não vem de enumeração exaustiva, mas é construído pela **mesma heurística gulosa (adaptativa)** que acha os 13 sensores, só que com uma meta mais folgada — por isso ele **já contém uma solução de 13 por construção** (seção 5.4, D13, D17). Testamos um critério estático (sem etapa adaptativa) para evitar isso, e ele precisa de 29 a 85 nós para ser viável — mais do que cabe em qubits simuláveis (seção 5.5, D23). Então o QAOA (A e B) opera só dentro desse pool adaptativo: ele mostra que consegue **amostrar** a solução de 13 com mais eficiência que um sorteio aleatório no mesmo espaço, mas não é uma confirmação independente, fora desse espaço, de que 13 é o mínimo real entre os 88 candidatos — isso continua sendo só o resultado da heurística clássica (D20).
 
 ---
 
@@ -246,6 +246,34 @@ Isso é **vazamento de informação**: quem enumera tudo já sabe a resposta, e 
 - **Por que 22**: um vetor de estado de 2²² amplitudes ocupa 67 MB e cabe com folga nos 12 GB do Colab.
 - **Alternativa descartada**: o pool de "campeões" (nós mais frequentes entre os 3 melhores separadores de cada par) é viável, mas a melhor solução dentro dele tem 17 sensores.
 
+### 5.5 O pool precisa ser adaptativo? Um critério estático foi testado e descartado (D23)
+
+A pergunta natural é: dá para escolher os 22 candidatos por uma **estatística de cada nó**, calculada uma
+única vez (sem nenhuma etapa que já "resolva" uma versão do problema de cobertura), para que o pool seja
+justificado por análise de dados em vez de por limite de hardware?
+
+Testamos: um ranking estático combinando (a) soma da contribuição de cada nó a todos os 325 pares e (b)
+frequência do nó como "campeão" entre os pares mais difíceis de separar (menor D_jk usando os 88
+candidatos inteiros). O pool é o prefixo desse ranking, e o **tamanho** também é decidido por dados —
+paramos assim que o prefixo, usado por inteiro, já cobre todos os pares com folga.
+
+| critério | tamanho natural (sem corte de hardware) | viável se truncado em 22? | sensores necessários dentro do pool |
+|---|---|---|---|
+| atual — guloso **adaptativo** | 22 | sim | **13** (= gabarito) |
+| estático (soma + campeões dos pares difíceis) | **29 a 85**, conforme os parâmetros | **não** | 13–14, quando não truncado |
+
+Em nenhuma variação testada o ranking estático se aproximou de 22 nós, e truncar qualquer um deles em 22
+produz um pool **inviável** — nem todos os 22 juntos separam todos os pares.
+
+**Leitura.** Cobrir os pares de vazamento depende de **complementaridade** entre sensores: dois nós
+medianos juntos podem cobrir um par que nenhum dos dois cobre sozinho. Uma estatística por nó, isolada,
+não enxerga essa complementaridade; só um critério **adaptativo** (que escolhe o próximo nó olhando o que
+falta cobrir, dado o que já foi escolhido) consegue comprimir a cobertura para poucos nós. Por isso a
+circularidade fraca do pool (seção 9, ressalva) **não é evitável** dentro do orçamento de ~22 qubits — não
+é uma escolha arbitrária de implementação, é uma propriedade estrutural do problema. A narrativa honesta
+não é "o pool veio só de análise de dados": é que testamos essa alternativa, ela custa mais que o dobro
+dos candidatos simuláveis, e por isso aceitamos (e divulgamos) a circularidade fraca do critério atual.
+
 ---
 
 ## 6. A QUBO, em detalhe (notebook `01_formulacao_QUBO_Net3`)
@@ -443,7 +471,7 @@ de k.
 | `notebooks/02_QAOA_opcao_A_Net3.py` / `.ipynb` | QAOA com Dicke e mixer XY para k = 11–14, amostragem e comparação com o sorteio; salva `saidas/qaoa_opcao_A.pkl` |
 | `notebooks/03_QAOA_opcao_B_Net3.py` / `.ipynb` | Opção B: preço por sensor, mixer R_X, todos os k ao mesmo tempo; varredura de P e amostragem; salva `saidas/qaoa_opcao_B.pkl` |
 | `notebooks/py2ipynb.py` | converte os `.py` (formato `# %%`) em `.ipynb` para o Colab |
-| [DECISOES.md](DECISOES.md) | registro completo das decisões (D01–D22), com alternativas e evidências |
+| [DECISOES.md](DECISOES.md) | registro completo das decisões (D01–D23), com alternativas e evidências |
 | [PLANO_Net3.md](PLANO_Net3.md) | plano inicial e análise do exemplo do Net1 |
 
 **Como rodar.** No Colab, copie o **conteúdo** da pasta `trabalho/` (CSV, `net3_inp/`, `notebooks/` e `saidas/`) para `MyDrive/trab_final_net3` e rode os notebooks na ordem 00 → 01 → 02. Localmente, basta Python com qiskit 2.x, qiskit-aer, scipy, pandas e matplotlib, executando a partir de `trabalho/notebooks/`. A pasta `saidas/` já traz os resultados salvos (`.pkl`) e as figuras, então é possível abrir qualquer notebook sem rodar os anteriores.
