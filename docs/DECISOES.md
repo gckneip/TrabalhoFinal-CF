@@ -444,12 +444,29 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
 
 ---
 
+## D26 — Termo de complementaridade pairwise no ranking estático: primeiro critério não-adaptativo viável em 22 qubits
+
+- **Contexto**: D24/D25 mostraram que um ranking **por nó isolado** nunca chega perto de 22 — o menor pool viável, mesmo escolhido só pelo tamanho (R=1,0), precisa de 26 nós, e nenhum prefixo de 22 cobre os 325 pares. A leitura de D25 atribuiu isso a **complementaridade**: pares de sensores que juntos cobrem um par de vazamento que nenhum dos dois cobre sozinho, invisível a uma estatística por nó. Esta entrada testa se acrescentar essa informação ao ranking (ainda sem nenhuma etapa adaptativa/sequencial) resolve o problema.
+- **Termo de complementaridade**: para um subconjunto de pares de cenários *P* e um par de candidatos (i, j), `C_ij = #{(ℓ,ℓ') ∈ P : d_i,ℓℓ' < τ ∧ d_j,ℓℓ' < τ ∧ d_i,ℓℓ' + d_j,ℓℓ' ≥ τ}` — quantos pares de *P* nenhum dos dois cobre sozinho, mas cobrem juntos. A complementaridade do nó *i* é `Σ_j C_ij`. É uma estatística de **pares** (O(n²) sobre os 88 candidatos), calculada uma única vez — não depende de nenhum conjunto já selecionado, então não reintroduz a etapa sequencial do guloso adaptativo (D13/D20).
+- **Primeira tentativa (testada e descartada): *P* = todos os 325 pares.** Somar a complementaridade total (sobre os 87 outros candidatos) ao ranking de D25 não mudou a conclusão: nenhum R chegou perto de 22 (tamanho natural entre 28 e 84), e no R que recupera a qualidade de 13 sensores o pool ficou **maior** (69 nós, pior que os 32 de D25) — o sinal de complementaridade ficou diluído pelos ~95% de pares "fáceis" que já têm algum separador sozinho (seção 8/D09 do notebook 00).
+- **Segunda tentativa (adotada): *P* = só os pares difíceis** — o mesmo quartil inferior de D_jk usado no termo "campeão" de D25. Resultado (código em `00_base_Net3.py`, seção 11.2, função `ranking_estatico_complementar`):
+  - Pool (top-22 do ranking com complementaridade): `[15, 50, 127, 129, 131, 184, 185, 193, 211, 217, 219, 225, 229, 231, 237, 239, 243, 251, 253, 255, 259, 263]`.
+  - **Viável truncado em 22? Sim** — `pares_faltando(d_total, pool) == 0`, cobre os 325 pares. É o primeiro critério **sem etapa adaptativa** que cabe no orçamento de 22 qubits.
+  - Guloso + busca local dentro do pool: **14 sensores** (um a mais que o gabarito de 13 da rede inteira, D20).
+  - Interseção com o pool adaptativo (D13/D20): 13/22 nós em comum.
+- **Leitura**: restringir a complementaridade aos pares difíceis foi a mudança decisiva — complementaridade "em geral" (primeira tentativa) é ruído; complementaridade "onde a sensibilidade isolada já falha" é sinal. Isso **atenua, mas não elimina**, a conclusão de D24/D25 de que a circularidade fraca do pool adaptativo "não é evitável dentro de ~22 qubits": um critério pairwise, ainda estático (sem olhar o que já foi escolhido, sem compartilhar a família de algoritmo do guloso adaptativo), **consegue** caber em 22 qubits, pagando um custo pequeno de qualidade (14 em vez de 13). O preço é maior custo computacional (O(n²) em vez de O(n)) e mais um grau de liberdade de implementação (qual subconjunto de pares entra na complementaridade — aqui, o mesmo quartil já usado no termo "campeão", não um novo hiperparâmetro livre).
+- **Plumbing**: `base_net3.pkl` passa a salvar também `pool_estatico_complementar`, `d_pool_estatico_complementar` e `diagnostico_pool_estatico_complementar`. O notebook 01 ganhou a opção `FONTE_POOL = "estatico_complementar"` (padrão continua `"adaptativo"`, comportamento inalterado); testado de ponta a ponta (QUBO F1–F4, Ising) sem erros com 22 qubits.
+- **Status**: adotada como alternativa documentada, **não substitui o pool adaptativo por padrão** nesta entrega — trocar o pool mudaria todos os resultados de QAOA das seções 7–9 (D21–D23) e exigiria rerodar os notebooks 02/03. Fica como candidato natural para uma rodada futura de QAOA com um pool genuinamente mais livre de circularidade.
+
+---
+
 ## Decisões ainda pendentes
 
-- Critério do pool de candidatos para o objetivo "mínimo de sensores" (D17, D20, D24, D25): campeões × cobertura redundante × pool maior (24–26 qubits) — descartada a alternativa puramente estática para caber em qubits simuláveis, mas mantida como validação clássica independente (D25).
+- Critério do pool de candidatos para o objetivo "mínimo de sensores" (D17, D20, D24, D25, D26): campeões × cobertura redundante × pool estático maior (32+ qubits) × pool estático com complementaridade (22 qubits, D26, 14 sensores) — o pool adaptativo continua o único usado de fato pelo QAOA nesta entrega.
+- Rerodar o QAOA (Opções A e B, notebooks 02/03) com `FONTE_POOL = "estatico_complementar"` (D26) e comparar amplificação/qualidade contra o pool adaptativo — pool genuinamente não-sequencial, mesmo orçamento de 22 qubits.
 - Papel da setorização diante de D20 (ela custa sensores).
 - Mixer (XY em cadeia × anel), profundidade p, otimizador e inicialização dos parâmetros — Opção A (D21) continua em revisão.
 - Varrer P mais fino perto de 4 (e acima) na Opção B (D23), para ver se a amplificação continua subindo ou satura.
 - Rodar o QAOA de fato no pool estático de D25 (32+ qubits) — exige mais memória/GPU do que os recursos usados até aqui, e reescrever o laço de otimização da Opção B para amostragem por shots (ver D25, limitação sobre `BITS`/`PESO`/`E` em O(2ᴺ)).
-- Testar se incluir uma medida de redundância/correlação entre nós no ranking estático (D25) reduz o tamanho natural do pool sem perder a qualidade (hoje R < 1,5 encolhe o pool mas perde a solução de 13).
 - Varrer R mais fino entre 1,25 e 1,50 no critério estático (D25), para localizar com mais precisão onde a qualidade (recuperar 13) começa a se sustentar.
+- Testar se um limiar diferente de `QUANTIL_PARES_DIFICEIS` (D26) reduz ainda mais o número de sensores necessários dentro do pool de 22 com complementaridade (hoje 14, não 13).

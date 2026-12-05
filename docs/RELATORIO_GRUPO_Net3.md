@@ -19,7 +19,7 @@ Documento de acompanhamento para o grupo. Vai do início (leitura dos dados) at�
   - Com preço baixo (P = 1), o QAOA mirou poucos sensores (k ≈ 10–11) e ficou **pior** que o sorteio.
   - Com preço alto (P = 4, 2 camadas), produziu **≈17× mais** soluções viáveis que o sorteio (851 contra 49 em 2000 amostras) — o melhor resultado das duas opções.
   - Nenhum método, em nenhuma das duas opções, encontrou solução com 12 sensores.
-- **Ressalva sobre os 22 qubits**: o pool de 22 candidatos não vem de enumeração exaustiva, mas é construído pela **mesma heurística gulosa (adaptativa)** que acha os 13 sensores, só que com uma meta mais folgada — por isso ele **já contém uma solução de 13 por construção** (seção 5.4, D13, D17). Testamos um critério estático (sem etapa adaptativa) para evitar isso, e ele precisa de 32 a 85 nós para ser viável — mais do que cabe em qubits simuláveis (seção 5.5, D24/D25). Então o QAOA (A e B) opera só dentro desse pool adaptativo: ele mostra que consegue **amostrar** a solução de 13 com mais eficiência que um sorteio aleatório no mesmo espaço, mas não é uma confirmação independente, fora desse espaço, de que 13 é o mínimo real entre os 88 candidatos — isso continua sendo só o resultado da heurística clássica (D20). **Atualização (D25)**: o critério estático, embora grande demais para o QAOA, foi reconstruído com código reprodutível e, usado por inteiro (sem truncar em 22), também encontra 13 sensores — uma confirmação clássica **independente** do pool adaptativo, mesmo sem envolver o QAOA.
+- **Ressalva sobre os 22 qubits**: o pool de 22 candidatos não vem de enumeração exaustiva, mas é construído pela **mesma heurística gulosa (adaptativa)** que acha os 13 sensores, só que com uma meta mais folgada — por isso ele **já contém uma solução de 13 por construção** (seção 5.4, D13, D17). Testamos um critério estático (sem etapa adaptativa) para evitar isso, e ele precisa de 32 a 85 nós para ser viável — mais do que cabe em qubits simuláveis (seção 5.5, D24/D25). Então o QAOA (A e B) opera só dentro desse pool adaptativo: ele mostra que consegue **amostrar** a solução de 13 com mais eficiência que um sorteio aleatório no mesmo espaço, mas não é uma confirmação independente, fora desse espaço, de que 13 é o mínimo real entre os 88 candidatos — isso continua sendo só o resultado da heurística clássica (D20). **Atualização (D25)**: o critério estático, embora grande demais para o QAOA, foi reconstruído com código reprodutível e, usado por inteiro (sem truncar em 22), também encontra 13 sensores — uma confirmação clássica **independente** do pool adaptativo, mesmo sem envolver o QAOA. **Atualização (D26)**: acrescentando ao ranking estático um termo de **complementaridade** entre pares de candidatos restrito aos pares mais difíceis, o critério passa a caber em 22 qubits sem nenhuma etapa adaptativa — o primeiro a conseguir isso — com um custo pequeno de qualidade (14 sensores, não 13). Essa variante ainda não alimentou o QAOA nesta entrega (seção 5.6).
 
 ---
 
@@ -308,6 +308,39 @@ comuns (`BITS`, `PESO`, `E`) — isso roda na CPU (RAM do sistema), não na GPU.
 passaria de 200 GiB de RAM, muito antes de o simulador quântico virar o gargalo. Rodar nesse pool exigiria
 primeiro reescrever esse laço para amostragem por shots, não só trocar de hardware.
 
+### 5.6 Complementaridade entre pares de candidatos: o primeiro critério estático viável em 22 qubits (D26)
+
+A leitura de D24/D25 (seção 5.5) atribuiu o fracasso do ranking estático a **complementaridade**: dois
+sensores medianos que, isoladamente, não separam um par de vazamento difícil, podem separá-lo juntos —
+algo invisível a uma estatística por nó. Testamos acrescentar essa informação ao ranking, ainda sem
+nenhuma etapa adaptativa/sequencial.
+
+**Termo de complementaridade.** Para um subconjunto de pares de cenários *P* e um par de candidatos (i,
+j): $C_{ij}$ = número de pares de *P* que nem *i* nem *j* cobrem sozinhos, mas cobrem juntos. É uma
+estatística de **pares**, O(n²) sobre os 88 candidatos, calculada uma única vez.
+
+- **Primeira tentativa (descartada): *P* = todos os 325 pares.** O sinal ficou diluído pelos ~95% de
+  pares "fáceis" que já têm algum separador sozinho; não mudou a conclusão de D25 — nenhum R chegou perto
+  de 22, e no R que recupera 13 sensores o pool ficou **maior** (69 nós, pior que os 32 anteriores).
+- **Segunda tentativa (adotada): *P* = só os pares difíceis** (o mesmo quartil inferior de D_jk do termo
+  "campeão"). Resultado: o **top-22 deste ranking cobre os 325 pares** — o primeiro critério estático a
+  caber no orçamento de qubits. Dentro dele, o guloso + busca local precisa de **14 sensores** (um a mais
+  que o gabarito de 13). Interseção com o pool adaptativo: 13 dos 22 nós em comum.
+
+**Leitura.** Restringir a complementaridade aos pares difíceis foi a mudança decisiva: complementaridade
+"em geral" é ruído; complementaridade "onde a sensibilidade isolada já falha" é sinal. Isso **atenua** a
+conclusão de D24/D25 de que a circularidade fraca é inevitável dentro de ~22 qubits — um critério
+pairwise, ainda estático (sem olhar o que já foi escolhido, sem compartilhar a família de algoritmo do
+guloso adaptativo), consegue caber em 22 qubits, com um custo pequeno de qualidade (14 em vez de 13). O
+preço é maior custo computacional (O(n²)) e mais um grau de liberdade de implementação (qual subconjunto
+de pares entra na complementaridade).
+
+**Status.** O pool fica disponível como `FONTE_POOL = "estatico_complementar"` no notebook 01, testado de
+ponta a ponta (QUBO F1–F4, Ising) sem erros com 22 qubits — mas **não substitui** o pool adaptativo por
+padrão nesta entrega, porque trocar o pool mudaria todos os resultados de QAOA das seções 7–9 e exigiria
+rerodar os notebooks 02/03. Fica como candidato natural para uma rodada futura, com um pool genuinamente
+mais livre de circularidade.
+
 ---
 
 ## 6. A QUBO, em detalhe (notebook `01_formulacao_QUBO_Net3`)
@@ -500,8 +533,8 @@ de k.
 
 | arquivo | o que faz |
 |---|---|
-| `notebooks/00_base_Net3.py` / `.ipynb` | leitura e filtragem dos dados, mapa, referência diária, ΔP, matriz A, detectabilidade, formulação do problema, pool adaptativo (22, D13/D20), pool estático reprodutível (32+, D25), setorização, linha de base gulosa (13); salva `saidas/base_net3.pkl` |
-| `notebooks/01_formulacao_QUBO_Net3.py` / `.ipynb` | formulações F1–F4 ajustadas em amostra aleatória, validação fora da amostra, λ, QUBO → Ising e verificação; interruptor `FONTE_POOL` (D25) escolhe o pool adaptativo ou o estático; salva `saidas/qubos.pkl` |
+| `notebooks/00_base_Net3.py` / `.ipynb` | leitura e filtragem dos dados, mapa, referência diária, ΔP, matriz A, detectabilidade, formulação do problema, pool adaptativo (22, D13/D20), pool estático reprodutível (32+, D25), pool estático com complementaridade (22, D26), setorização, linha de base gulosa (13); salva `saidas/base_net3.pkl` |
+| `notebooks/01_formulacao_QUBO_Net3.py` / `.ipynb` | formulações F1–F4 ajustadas em amostra aleatória, validação fora da amostra, λ, QUBO → Ising e verificação; interruptor `FONTE_POOL` (D25/D26) escolhe o pool adaptativo, o estático ou o estático com complementaridade; salva `saidas/qubos.pkl` |
 | `notebooks/02_QAOA_opcao_A_Net3.py` / `.ipynb` | QAOA com Dicke e mixer XY para k = 11–14, amostragem e comparação com o sorteio; salva `saidas/qaoa_opcao_A.pkl` |
 | `notebooks/03_QAOA_opcao_B_Net3.py` / `.ipynb` | Opção B: preço por sensor, mixer R_X, todos os k ao mesmo tempo; varredura de P e amostragem; salva `saidas/qaoa_opcao_B.pkl` |
 | `notebooks/py2ipynb.py` | converte os `.py` (formato `# %%`) em `.ipynb` para o Colab |

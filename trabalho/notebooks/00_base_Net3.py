@@ -867,6 +867,97 @@ print(f"\nPool estático 'oficial' (R={R_ESCOLHIDO}, escolhido por recuperar a q
 # **clássica**, e não alimenta o QAOA nesta entrega.
 
 # %% [markdown]
+# ## 11.2 Complementaridade entre pares difíceis (D26)
+#
+# O ranking de 11.1 pontua cada nó **isoladamente**, por isso não enxerga **complementaridade**: dois
+# sensores medianos que, sozinhos, não separam um par difícil, mas que juntos o separam. Testamos
+# acrescentar um terceiro termo com essa informação, calculado sobre **pares de candidatos** — ainda sem
+# nenhuma etapa adaptativa/sequencial, então sem reintroduzir a circularidade fraca de D23.
+#
+# **Termo de complementaridade.** Para um subconjunto de pares de cenários *P* e um par de candidatos
+# (i, j):
+# $$C_{ij} = \#\{(\ell,\ell') \in P : d_{i,\ell\ell'} < \tau \ \wedge\ d_{j,\ell\ell'} < \tau \ \wedge\
+# d_{i,\ell\ell'} + d_{j,\ell\ell'} \ge \tau\}$$
+# ou seja, quantos pares de *P* nenhum dos dois cobre sozinho, mas cobrem **juntos**.
+#
+# **Primeira tentativa (testada e descartada): *P* = todos os 325 pares.** A complementaridade total do
+# nó (soma de C_ij sobre os outros 87 candidatos) ficou diluída pelos ~95% de pares "fáceis" (que já têm
+# algum separador sozinho, seção 8) e não mudou a conclusão de 11.1: nenhum R chegou perto de 22, e no R
+# que recupera a qualidade de 13 sensores o pool ficou **maior** (69 nós, não 32).
+#
+# **Segunda tentativa (adotada): *P* = só os pares difíceis** — o mesmo quartil inferior de D_jk usado no
+# termo "campeão" de 11.1. Restringir a complementaridade a onde ela de fato resolve algo muda o
+# resultado, como mostrado abaixo.
+
+# %%
+def matriz_complementaridade(d, tau=TAU):
+    """C_ij: nº de pares (nas colunas de `d`) que nem i nem j cobrem sozinhos, mas cobrem juntos.
+    Estatística de pares, calculada uma única vez -- não depende de nenhum conjunto já selecionado."""
+    vals = d.values
+    nao_cobre = vals < tau
+    n = vals.shape[0]
+    comp = np.zeros((n, n))
+    for a in range(n):
+        juntos = (vals[a][None, :] + vals) >= tau
+        nem_um_nem_outro = nao_cobre[a][None, :] & nao_cobre
+        comp[a] = (juntos & nem_um_nem_outro).sum(axis=1)
+    np.fill_diagonal(comp, 0)
+    return pd.DataFrame(comp, index=d.index, columns=d.index)
+
+def ranking_estatico_complementar(d, quantil_dificeis=QUANTIL_PARES_DIFICEIS, top_k=TOP_K_CAMPEAO):
+    """Como `ranking_estatico_candidatos` (11.1), acrescentando a complementaridade do nó restrita aos
+    pares difíceis (Σ_j C_ij, só nesses pares), normalizada min-max e somada com peso igual aos outros
+    dois termos."""
+    D_todos_88 = d.sum(axis=0)
+    pares_dificeis = D_todos_88.index[D_todos_88 <= D_todos_88.quantile(quantil_dificeis)]
+    soma = d.sum(axis=1)
+    campeao = pd.Series(0, index=d.index)
+    for par in pares_dificeis:
+        campeao[d[par].nlargest(top_k).index] += 1
+    complementaridade = matriz_complementaridade(d[pares_dificeis]).sum(axis=1)
+    soma_norm = (soma - soma.min()) / (soma.max() - soma.min())
+    campeao_norm = (campeao - campeao.min()) / (campeao.max() - campeao.min() + 1e-12)
+    compl_norm = (complementaridade - complementaridade.min()) / \
+        (complementaridade.max() - complementaridade.min() + 1e-12)
+    return (soma_norm + campeao_norm + compl_norm).sort_values(ascending=False).index.tolist()
+
+RANKING_COMPLEMENTAR = ranking_estatico_complementar(d_total)
+POOL_ESTATICO_COMPLEMENTAR = sorted(RANKING_COMPLEMENTAR[:MAX_QUBITS])
+d_pool_estatico_complementar = d_total.loc[POOL_ESTATICO_COMPLEMENTAR]
+viavel_compl_22 = pares_faltando(d_total, POOL_ESTATICO_COMPLEMENTAR) == 0
+diag_pool_estatico_complementar = enxugar(
+    d_pool_estatico_complementar, guloso_cobertura(d_pool_estatico_complementar, meta=TAU)[0])
+print(f"Pool estático com complementaridade ({len(POOL_ESTATICO_COMPLEMENTAR)} nós): "
+      f"{POOL_ESTATICO_COMPLEMENTAR}")
+print(f"Viável truncado em {MAX_QUBITS}? {viavel_compl_22}. "
+      f"Sensores necessários dentro dele: {len(diag_pool_estatico_complementar)}.")
+print(f"Interseção com o pool adaptativo: "
+      f"{len(set(POOL_ESTATICO_COMPLEMENTAR) & set(POOL_REDE))}/{MAX_QUBITS}")
+
+# %% [markdown]
+# **Leitura.** Diferente do ranking de 11.1 (que nunca chega perto de 22 nós), o **top-22 deste ranking
+# cobre os 325 pares** (`pares_faltando = 0`) — pela primeira vez um critério estático (sem etapa
+# adaptativa/sequencial) cabe no orçamento de qubits. Dentro dele, o guloso + busca local precisa de
+# **14 sensores**, um a mais que o gabarito de 13 da rede inteira (seção 10) — uma diferença pequena
+# frente aos 32-85 nós que o critério de 11.1 exigia para reproduzir exatamente 13.
+#
+# **Por que restringir aos pares difíceis importa.** Complementaridade calculada sobre todos os 325 pares
+# fica diluída pelos ~95% de pares que já têm algum separador sozinho (seção 8, D09) — a maior parte do
+# termo vira ruído. Restringir ao quartil mais difícil (o mesmo subconjunto do termo "campeão") concentra
+# o sinal exatamente onde a complementaridade resolve algo que a sensibilidade isolada não resolve.
+#
+# **O que isso muda na leitura de D24/D25.** A conclusão de que "a circularidade fraca do pool adaptativo
+# não é evitável dentro de ~22 qubits" precisa ser atenuada: um critério **pairwise** (ainda não-sequencial
+# e sem compartilhar a família de algoritmo do guloso adaptativo) **consegue** caber em 22 qubits, com um
+# custo pequeno de qualidade (14 em vez de 13 sensores). Isso não é mais circular que o critério de 11.1 —
+# continua sendo uma estatística calculada uma única vez, sem olhar o que já foi escolhido — mas é mais
+# caro (O(n²) em vez de O(n)) e tem mais um grau de liberdade de implementação (qual subconjunto de pares
+# entra na complementaridade). Este pool fica registrado como alternativa
+# (`FONTE_POOL = "estatico_complementar"` no notebook 01); não substitui o pool adaptativo por padrão
+# nesta entrega, porque trocar o pool mudaria todos os resultados de QAOA das seções 7–9 e exigiria
+# rerodar os notebooks 02/03.
+
+# %% [markdown]
 # ## 12. E a setorização? (D12, D20)
 #
 # Com o objetivo "mínimo de sensores", avaliamos se resolver cada setor separadamente e unir as
@@ -930,6 +1021,9 @@ saida = {
     "pool": POOL_REDE, "d_pool": d_pool,
     "pool_estatico": POOL_ESTATICO, "d_pool_estatico": d_pool_estatico,
     "tabela_pool_estatico": TAB_POOL_ESTATICO, "diagnostico_pool_estatico": diag_pool_estatico,
+    "pool_estatico_complementar": POOL_ESTATICO_COMPLEMENTAR,
+    "d_pool_estatico_complementar": d_pool_estatico_complementar,
+    "diagnostico_pool_estatico_complementar": diag_pool_estatico_complementar,
     "baseline_rede": BASELINE_REDE, "baseline_trajetoria": traj_guloso, "diagnostico_pool": diag_pool,
     "setor3": SETOR3, "setor2": SETOR2, "tabela_setores": TAB_SETORES,
     "coord": COORD, "ligacoes": LIGACOES,
