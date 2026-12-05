@@ -65,9 +65,22 @@ with open(os.path.join(PASTA_SAIDAS, "base_net3.pkl"), "rb") as f:
     BASE = pickle.load(f)
 TAU = BASE["parametros"]["TAU"]
 SEMENTE = BASE["parametros"]["SEMENTE"]
-POOL = list(BASE["pool"])
-M = BASE["d_pool"].values.astype(np.float64)   # (22 candidatos × 325 pares)
+
+# ---------------- Fonte do pool (ver DECISOES.md, D25) ----------------
+# "adaptativo" (padrão, inalterado): pool de 22 por cobertura redundante (D13/D17/D20), mesma família de
+#   algoritmo da resposta final (circularidade fraca, D23 item 5).
+# "estatico": pool sem etapa adaptativa (D24/D25) — maior que MAX_QUBITS, exige mais memória/tempo de
+#   simulação (ver DECISOES.md); só mude para "estatico" com recursos para simular esse nº de qubits.
+FONTE_POOL = "adaptativo"
+if FONTE_POOL == "adaptativo":
+    POOL, d_pool_df = list(BASE["pool"]), BASE["d_pool"]
+elif FONTE_POOL == "estatico":
+    POOL, d_pool_df = list(BASE["pool_estatico"]), BASE["d_pool_estatico"]
+else:
+    raise ValueError(f"FONTE_POOL desconhecida: {FONTE_POOL!r}")
+M = d_pool_df.values.astype(np.float64)        # (qubits × 325 pares)
 N = len(POOL)
+print(f"FONTE_POOL = {FONTE_POOL!r} -> {N} qubits")
 
 # ---------------- Parâmetros deste notebook (ver DECISOES.md) ----------------
 K_TESTE = list(range(8, 17))      # D18-A: faixa de k estudada (o guloso do notebook 00 precisou de 13)
