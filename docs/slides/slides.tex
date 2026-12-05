@@ -1,0 +1,367 @@
+% !TEX program = pdflatex
+% ============================================================================
+% Slides — Trabalho Final de Computação Fundamentada (CF)
+% Posicionamento de sensores de vazamento na rede Net3 via QUBO e QAOA
+%
+% RASCUNHO. Mesmo aviso do artigo (docs/artigo/artigo.tex): números e figuras
+% refletem o estado documentado em docs/DECISOES.md /
+% docs/RELATORIO_GRUPO_Net3.md no momento em que este arquivo foi escrito, e
+% podem mudar conforme os notebooks evoluem. Procure por "% TODO".
+% ============================================================================
+\documentclass[11pt,aspectratio=169]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+\graphicspath{{../../trabalho/saidas/figuras/}}
+
+\usetheme{Madrid}
+\usecolortheme{dolphin}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\title[Sensores na Net3 via QUBO/QAOA]{Posicionamento mínimo de sensores de vazamento\\na rede Net3 via QUBO e QAOA}
+\subtitle{ODS 6, meta 6.4}
+% TODO: confirmar nomes completos dos outros integrantes do grupo.
+\author[Net3]{Gustavo Cunha Kneip \and \todo{Integrante 2} \and \todo{Integrante 3}}
+\institute{Computação Fundamentada (CF) --- Trabalho final}
+\date{\today}
+
+\begin{document}
+
+% ----------------------------------------------------------------------
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ----------------------------------------------------------------------
+\begin{frame}{Roteiro}
+  \tableofcontents
+\end{frame}
+
+% ========================================================================
+\section{Motivação e problema}
+% ========================================================================
+
+\begin{frame}{Motivação --- ODS 6, meta 6.4}
+  \begin{itemize}
+    \item Meta 6.4: uso eficiente da água, segurança hídrica frente à escassez.
+    \item Vazamentos não detectados: até \textbf{40\%} da água distribuída em alguns
+      sistemas.
+    \item Detecção via sensores de pressão --- mas instalar em \emph{todo} nó é
+      inviável economicamente.
+    \item \textbf{Pergunta:} onde instalar o \emph{menor} número de sensores para
+      detectar e distinguir vazamentos?
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{O problema é combinatório}
+  \begin{itemize}
+    \item $n$ nós candidatos $\Rightarrow 2^n$ subconjuntos possíveis de sensores.
+    \item Busca exaustiva inviável para redes de porte realista.
+    \item Enunciado do desafio ilustra com uma rede de 4 nós (16 combinações) ---
+      \textbf{nosso objetivo}: aplicar a mesma lógica a uma rede real, muito maior.
+    \item \textbf{Rede escolhida: Net3} (EPANET) --- 92 junções, 360 dias de
+      simulação horária, 50 episódios de vazamento.
+  \end{itemize}
+\end{frame}
+
+% ========================================================================
+\section{Dados e pré-processamento}
+% ========================================================================
+
+\begin{frame}{A rede Net3}
+  \begin{columns}
+    \column{0.55\textwidth}
+    \begin{itemize}
+      \item 92 junções + tanques, reservatórios, bombas.
+      \item Topologia obtida de \texttt{Net3.inp} (EPANET oficial).
+      \item 4 nós de bomba excluídos (pressão dominada pelo acionamento, não pelo
+        vazamento) $\Rightarrow$ \textbf{88 candidatos}.
+      \item 794\,972 linhas no dataset ($92 \times 8\,641$ horas).
+    \end{itemize}
+    \column{0.45\textwidth}
+    \includegraphics[width=\linewidth]{01_mapa.png}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{O ciclo diário de pressão}
+  \begin{itemize}
+    \item Diferente do exemplo de 4 nós: a Net3 tem um ciclo diário com amplitude
+      mediana $\approx 5{,}7$~m.
+    \item Efeito de vazamento é menor: Grande $\approx 1{,}2$~m, Médio
+      $\approx 0{,}4$~m, Pequeno $\approx 0{,}05$~m.
+    \item \textbf{Comparar com a média anual confundiria pico de consumo com
+      vazamento.}
+    \item Solução: referência = mediana da mesma hora do dia, $\pm 7$ dias
+      \emph{sem} vazamento.
+  \end{itemize}
+  \begin{center}
+    \includegraphics[width=0.55\linewidth]{02_ciclo_diario.png}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Sensibilidade e detectabilidade}
+  \begin{itemize}
+    \item $\Delta P_{ij}$: mediana do resíduo do nó $i$ nas horas ``limpas'' do
+      vazamento $j$.
+    \item Ruído de sensor $\sigma = 0{,}1$~m $\Rightarrow$ matriz de sensibilidade
+      $A_{ij} = \Delta P_{ij}/\sigma$.
+    \item Detecção: $|A_{ij}| \ge 3$ (limiar de $3\sigma$).
+    \item \textbf{Resultado: só 25 dos 50 vazamentos são detectáveis} --- os
+      demais são uma limitação física da instrumentação, não do método.
+  \end{itemize}
+  \begin{center}
+    \includegraphics[width=0.4\linewidth]{03_matriz_A.png}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Setorização: testada e descartada}
+  \begin{columns}
+    \column{0.5\textwidth}
+    \begin{itemize}
+      \item Ideia: dividir a rede e resolver setores menores.
+      \item 3 setores (42/18/28 nós): piora para \textbf{16} sensores.
+      \item ``B / resto'': piora para \textbf{21} sensores.
+      \item Vazamentos Grandes afetam dezenas de nós, inclusive de outros
+        setores.
+    \end{itemize}
+    \column{0.5\textwidth}
+    \includegraphics[width=\linewidth]{04_setores.png}
+  \end{columns}
+  \vspace{0.3cm}
+  \centering \textbf{Conclusão: resolvemos a rede inteira (88 candidatos).}
+\end{frame}
+
+% ========================================================================
+\section{Formulação do problema}
+% ========================================================================
+
+\begin{frame}{Mínimo de sensores como cobertura}
+  \[
+    \min_{x} \sum_i x_i
+    \quad \text{s.a.} \quad
+    D_{jk}(x) = \sum_i d_{i,jk}\, x_i \ge \tau \quad \forall (j,k)
+  \]
+  \begin{itemize}
+    \item $d_{i,jk} = (A_{ij}-A_{ik})^2$, $\tau = 9$.
+    \item Cenário ``nulo'' (sem vazamento) $\Rightarrow$ detectar = distinguir do
+      nulo.
+    \item 25 vazamentos detectáveis + nulo = 26 cenários $\Rightarrow$
+      \textbf{325 pares} a distinguir.
+    \item Problema de \emph{cobertura de testes} --- NP-difícil.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Linha de base clássica}
+  \begin{columns}
+    \column{0.55\textwidth}
+    \begin{itemize}
+      \item Heurística gulosa (submodular, garantia logarítmica) + busca local.
+      \item \textbf{Resultado: 13 sensores}
+        \{15, 111, 121, 127, 129, 131, 184, 195, 209, 215, 225, 243, 253\}.
+      \item Gabarito de comparação para o QAOA --- limite superior, não provado
+        ótimo.
+    \end{itemize}
+    \column{0.45\textwidth}
+    \includegraphics[width=\linewidth]{05_guloso.png}
+  \end{columns}
+\end{frame}
+
+% ========================================================================
+\section{Redução a qubits: o pool de candidatos}
+% ========================================================================
+
+\begin{frame}{Por que reduzir de 88 para 22?}
+  \begin{itemize}
+    \item Cada candidato = 1 qubit na simulação.
+    \item Vetor de estado: $2^n$ amplitudes complexas em memória.
+    \item $2^{22} \times 16$ bytes $= 67$~MB $\Rightarrow$ cabe com folga em 12~GB
+      de RAM.
+    \item \textbf{22 é um limite de hardware, não um resultado de análise de
+      dados.}
+  \end{itemize}
+  \begin{center}
+    \includegraphics[width=0.45\linewidth]{06_pool.png}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Como os 22 são escolhidos}
+  \begin{itemize}
+    \item Mesma heurística gulosa da linha de base, meta mais exigente
+      ($D_{jk}\ge 2\tau$), para em 22 nós.
+    \item Não usa a resposta final --- mas usa a \emph{mesma família} de
+      algoritmo que a encontra.
+    \item \alert{Circularidade fraca}: o pool é moldado para conter uma solução de
+      13 sensores.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{A circularidade fraca é evitável?}
+  \textbf{Experimento de controle:} \emph{ranking estático} por nó (sem nenhuma
+  etapa adaptativa), prefixo cortado por folga $R\cdot\tau$.
+
+  \begin{center}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    Critério & tam.\ natural & viável em 22? & sensores no pool \\
+    \midrule
+    Adaptativo (em uso) & 22 & sim & \textbf{13} \\
+    Estático, $R=1{,}00$ & 26 & não & 26 \\
+    Estático, $R=1{,}50$ & \textbf{32} & não & \textbf{13} \\
+    Estático, $R=3{,}00$ & 85 & não & 13 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+
+  \begin{itemize}
+    \item Nenhum $R$ chega perto de 22; truncar em 22 é sempre inviável.
+    \item 6 dos 22 nós adaptativos nem estão entre os 32 do ranking estático
+      (ficam na posição 49--68 de 88!).
+    \item \textbf{Conclusão: a circularidade fraca é estrutural} (complementaridade
+      entre sensores), não uma falha de implementação.
+  \end{itemize}
+\end{frame}
+
+% ========================================================================
+\section{QUBO}
+% ========================================================================
+
+\begin{frame}{Da violação à QUBO}
+  \begin{itemize}
+    \item $V(x) = \sum_{\text{pares}} \max(0,\, \tau - D_{jk}(x))$ --- tem
+      $\max(0,\cdot)$, \textbf{não} é QUBO.
+    \item Versão exata: $\sim$3\,260 qubits extras (variáveis de folga por par)
+      --- inviável.
+    \item \textbf{Solução: aproximar $V(x)$ por regressão quadrática}, ajustada em
+      3\,000 configurações aleatórias, validada em outras 3\,000.
+  \end{itemize}
+  \begin{center}
+    \includegraphics[width=0.55\linewidth]{10_formulacoes_qubo.png}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Qual formulação funciona}
+  \begin{itemize}
+    \item 4 formulações testadas (F1--F4); \textbf{F2}
+      (peso $(1-V/V_{\max})^4$) vence: Spearman 0{,}95, top 5\% concentra metade
+      das soluções viáveis ($\sim 10\times$ o acaso).
+    \item F3/F4 falham: dominadas pelos pares fáceis, cegas aos pares difíceis.
+    \item Penalidade de cardinalidade $\lambda(\sum x_i - k)^2$,
+      $\lambda = 1{,}5\,\Delta_{\max}$.
+    \item QUBO $\to$ Ising: verificado numericamente (erro $< 3\times10^{-12}$).
+  \end{itemize}
+\end{frame}
+
+% ========================================================================
+\section{QAOA}
+% ========================================================================
+
+\begin{frame}{Opção A --- $k$ fixo, mixer XY}
+  \begin{itemize}
+    \item Estado inicial de Dicke $|D_k\rangle$; mixer XY preserva cardinalidade.
+    \item Avaliação por amostragem (2\,000 \emph{shots}), nunca por enumeração
+      exaustiva.
+  \end{itemize}
+  \begin{center}
+  \begin{tabular}{@{}cccc@{}}
+    \toprule
+    $k$ & $p$ & viáveis QAOA & viáveis sorteio \\
+    \midrule
+    13 & 2 & 13 & 14 \\
+    14 & 2 & \textbf{362} & 124 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  Em $k=13$: QAOA $\approx$ sorteio. Em $k=14$, $p=2$: \textbf{2,9$\times$} mais
+  viáveis.
+\end{frame}
+
+\begin{frame}{Opção B --- preço por sensor, mixer $R_X$}
+  \[
+    H_P(x) = \sum_i x_i + P \cdot \frac{\hat V(x)}{\tau}
+  \]
+  \begin{itemize}
+    \item Estado inicial $|+\rangle^{\otimes 22}$; circuito decide $k$ sozinho.
+  \end{itemize}
+  \begin{center}
+  \begin{tabular}{@{}cccc@{}}
+    \toprule
+    $P$ & $\langle k\rangle$ & viáveis / 2000 & $V$ mediana \\
+    \midrule
+    1 & 10{,}9 & 25 & 9{,}65 \\
+    4 ($p=2$) & 14{,}6 & \textbf{851} & \textbf{0{,}49} \\
+    sorteio & $\approx 13$ & 49 & 17{,}33 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \textbf{$\approx 17\times$ mais soluções viáveis que o sorteio} --- melhor
+  resultado entre as duas opções.
+\end{frame}
+
+\begin{frame}{Resultados --- visão geral}
+  \begin{center}
+    \includegraphics[width=0.46\linewidth]{20_qaoa_opcao_A.png}\hfill
+    \includegraphics[width=0.46\linewidth]{30_qaoa_opcao_B.png}
+  \end{center}
+\end{frame}
+
+% ========================================================================
+\section{Discussão e conclusão}
+% ========================================================================
+
+\begin{frame}{O que o QAOA prova --- e o que não prova}
+  \begin{itemize}
+    \item \checkmark~A cadeia funciona de ponta a ponta: dados $\to$ QUBO $\to$
+      Ising $\to$ circuito $\to$ amostragem.
+    \item \checkmark~Opção B amostra soluções de 13 sensores $\approx 17\times$
+      mais eficientemente que o acaso.
+    \item \textbf{\texttimes}~Não prova que 13 é o mínimo global entre os 88
+      candidatos: o pool de 22 já foi moldado para contê-lo.
+    \item Confirmação independente mais forte: pool estático de \textbf{32} nós
+      também encontra 13 --- mas excede o orçamento de qubits simulável aqui.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitações}
+  \begin{itemize}
+    \item \textbf{Hardware}: 22 qubits = teto de memória (vetor de estado),
+      não de dados.
+    \item \textbf{GPU não resolve sozinha}: laço de energia da Opção B enumera
+      $2^n$ estados em RAM comum; em $n=32$ já passaria de 200~GiB.
+    \item \textbf{25 de 50 vazamentos indetectáveis} com $\sigma=0{,}1$~m ---
+      limitação física da instrumentação.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Conclusão}
+  \begin{itemize}
+    \item Problema de cobertura mínima resolvido em 3 camadas: guloso clássico
+      (13), QUBO por regressão (F2), QAOA em 22 qubits.
+    \item \textbf{Opção B} (preço por sensor) é a estratégia de QAOA mais
+      eficaz: $\approx 17\times$ o sorteio aleatório.
+    \item Circularidade fraca do pool de candidatos é \textbf{estrutural}, não
+      uma falha evitável --- demonstrado por experimento de controle estático.
+    \item \textbf{Próximos passos}: reescrever Opção B para amostragem por
+      \emph{shots} (escalar ao pool de 32 em GPU); critérios híbridos de
+      seleção de candidatos.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}
+  \centering
+  {\Large Obrigado!}
+
+  \vspace{0.5cm}
+  \small Código, decisões (D01--D25) e dados em \texttt{docs/} e
+  \texttt{trabalho/notebooks/} do repositório.
+\end{frame}
+
+\end{document}
