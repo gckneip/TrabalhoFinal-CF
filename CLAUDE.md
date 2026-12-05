@@ -1,0 +1,69 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## O que é este projeto
+
+Trabalho final de disciplina: escolher onde instalar sensores de pressão na rede de água EPANET **Net3** (92 nós, 50 episódios de vazamento, 1 ano de dados horários) usando otimização quântica (QUBO → Ising → QAOA e variantes), **só em simulação** (Qiskit Aer, sem hardware IBM). Tudo é escrito em português, e o resultado final vira um artigo (o `enunciado.md` com a estrutura exigida não está no repositório).
+
+O ponto de partida é o exemplo do professor para a rede Net1 (`exemplo/Copy_of_Implementacao_Sensores_Net1_organizado.ipynb`, fora do repositório). O Net3 segue a mesma linha de raciocínio (sensibilidade → discriminação → QUBO → Ising → QAOA), mas com correções que o exemplo não precisava. O exemplo tem uma API key da IBM num comentário: nunca copiá-la nem reproduzir esse padrão.
+
+## Documentos principais (ler antes de mudar a metodologia)
+
+- [docs/PLANO_Net3.md](docs/PLANO_Net3.md) — o plano original. Seção 1 dissecando o exemplo Net1 e listando os erros dele que não devem ser repetidos; seção 2 com o diagnóstico do Net3 (ciclo diário, vazamentos sobrepostos, nós ruidosos de bomba, degenerescência do maximin); seção 3 com as etapas planejadas. Partes do plano foram superadas por decisões posteriores: quando houver conflito, vale o `DECISOES.md`.
+- [docs/DECISOES.md](docs/DECISOES.md) — registro de **todas** as decisões metodológicas, numeradas D01…D24 (contexto, decisão, porquê, alternativas, evidência, status). É a fonte de verdade e a base da seção de Metodologia do artigo. O código e o markdown dos notebooks citam esses códigos (`# D09: ...`). Ao final há "Decisões ainda pendentes".
+- [docs/RELATORIO_GRUPO_Net3.md](docs/RELATORIO_GRUPO_Net3.md) — relatório de acompanhamento para o grupo, em linguagem acessível, com os resultados até as rodadas de 22 qubits. Útil para saber rapidamente o estado atual e os números já obtidos.
+- [docs/DescricaoTrabalho.pdf](docs/DescricaoTrabalho.pdf) — descrição do trabalho.
+- [docs/Planejamento.md](docs/Planejamento.md), [docs/Estudo.md](docs/Estudo.md) — planejamento e notas de estudo do grupo.
+- [docs/SelecaoDeNos.md](docs/SelecaoDeNos.md) — notas sobre seleção dos nós relevantes (mínimo de sensores), testadas no exemplo de 9 nós (`datasets/net2_9nodos.csv`).
+
+**Regra do projeto:** toda nova decisão metodológica ganha uma entrada `Dxx` no `DECISOES.md` com justificativa didática, e o código/markdown do notebook referencia esse código. Nenhum parâmetro "mágico" fora da célula de configuração.
+
+## Estrutura e fluxo de dados
+
+```
+trabalho/
+  datasets/main_dataset.csv             # Net3, formato longo: (tempo_seg, node) -> pressao, leak_demand, vazamento_ativo, severidade
+  datasets/net2_9nodos.csv              # rede pequena de 9 nós (estudo de seleção de nós)
+  net3_inp/Net3.inp                     # topologia/coordenadas (lida por parser próprio, sem WNTR)
+  notebooks/                            # fonte = .py no formato "percent" (# %% / # %% [markdown])
+  saidas/                               # .pkl intermediários + figuras/
+```
+
+Os notebooks formam uma cadeia; cada um lê os `.pkl` do anterior em `saidas/`:
+
+| notebook | papel | lê | grava |
+|---|---|---|---|
+| `00_base_Net3` | dados → referência sem ciclo diário → matriz de sensibilidade A → detectáveis/distinguíveis → guloso clássico (baseline, 13 sensores) → pool de 22 candidatos (= qubits) | CSV, INP | `base_net3.pkl` |
+| `01_formulacao_QUBO_Net3` | compara formulações QUBO (F1–F4); adota F2 (regressão quadrática ponderada em amostra aleatória, k fixo) + penalidade λ(Σx−k)² | `base_net3.pkl` | `qubos.pkl`, `formulacoes_qubo.*` |
+| `02_QAOA_opcao_A_Net3` | Opção A: k fixo, estado de Dicke + mixer XY, varre k | `qubos.pkl`, `base_net3.pkl` | `qaoa_opcao_A.pkl` |
+| `03_QAOA_opcao_B_Net3` | Opção B: k livre, preço por sensor | `qubos.pkl`, `base_net3.pkl` | `qaoa_opcao_B.pkl` |
+| `04_deteccao_exata_Net3` (planejado, ainda não está no repositório) | volta ao enunciado literal (só detecção): Hamiltoniano exato, instâncias de 8 e 19 qubits, QAOA / VQE-CVaR / LR-QAOA | `base_net3.pkl` | `deteccao_exata.pkl` |
+
+Conceitos que atravessam vários arquivos:
+- **Cenário nulo**: os 25 vazamentos detectáveis + "sem vazamento" geram 325 pares; detectar = distinguir j do nulo, então uma única matriz `d` (22 × 325) cobre detecção e distinção.
+- **Violação** `V(x) = Σ_p max(0, τ − D_p(x))`, τ = 9 (3σ, σ = 0,1 m). Viável ⟺ V = 0. O QUBO usa uma aproximação `V̂`; qualquer resposta do QAOA tem que ser **auditada com a V verdadeira**.
+- **Circularidade (D17)**: o gabarito por força bruta não pode ser usado para construir o problema (pool, regressão, parâmetros). Só aparece na auditoria, separada, no fim.
+- Ordem little-endian do Qiskit ao converter bitstrings ↔ nós.
+
+## Comandos
+
+Ambiente local em `.venv` (Python 3.12, qiskit 2.x, qiskit-aer, numpy, pandas, scipy, matplotlib). O alvo final é o Google Colab com 12 GB de RAM: manter memória e qubits dentro disso (MAX_QUBITS = 22).
+
+Rodar um notebook localmente (precisa estar dentro de `notebooks/` para os caminhos relativos funcionarem; fora do Jupyter o matplotlib usa backend Agg):
+
+```bash
+cd trabalho/notebooks && ../../.venv/bin/python 00_base_Net3.py
+```
+
+Editar sempre o `.py` e regenerar o `.ipynb`:
+
+```bash
+cd trabalho/notebooks && ../../.venv/bin/python py2ipynb.py 02_QAOA_opcao_A_Net3.py 02_QAOA_opcao_A_Net3.ipynb
+```
+
+No Colab, cada notebook monta o Drive e usa `PASTA_PROJETO = /content/drive/MyDrive/trab_final_net3` (CSV em `datasets/main_dataset.csv`, INP na raiz dessa pasta, saídas em `saidas/`). A detecção é por `"google.colab" in sys.modules`; manter esse bloco ao criar notebooks novos.
+
+Não há testes nem lint; a validação é feita dentro dos notebooks (ex.: QUBO = Ising = avaliação direta em todas as configurações, diagonal do `SparsePauliOp` vs. QUBO).
+
+`entrega_grupo_Net3.zip` é um pacote de entrega gerado a partir de `trabalho/` + docs; regenerar se a entrega mudar.
