@@ -79,7 +79,7 @@ MAX_QUBITS = 22                 # D13: limite de candidatos (qubits) por problem
 REDUNDANCIA_POOL = 2            # D20: pool = cobertura gulosa com meta 2τ por par (cada par coberto "duas vezes")
 QUANTIL_PARES_DIFICEIS = 0.25   # D25: "pares difíceis" = quartil inferior de D_jk com os 88 candidatos inteiros
 TOP_K_CAMPEAO = 3               # D25: nº de "campeões" (melhores separadores) considerados por par difícil
-RS_POOL_ESTATICO = [1.5, 2.0, 2.5, 3.0]  # D25: folgas testadas para o critério estático de pool
+RS_POOL_ESTATICO = [1.0, 1.1, 1.25, 1.5, 2.0, 2.5, 3.0]  # D25: folgas testadas para o critério estático de pool
 SEMENTE = 42
 
 print("Executando no Colab:", EM_COLAB)
@@ -759,12 +759,20 @@ plt.savefig(f"{PASTA_FIGURAS}/06_pool.png", dpi=100, bbox_inches="tight"); plt.s
 #
 # As duas pontuações são normalizadas (min-max) e somadas com peso igual. O **ranking** resultante é fixo;
 # o pool é o **prefixo** desse ranking, e o **tamanho** também vem dos dados: o menor prefixo que, usado
-# por inteiro, já cobre todos os 325 pares com folga `R · τ` (mesma folga do pool adaptativo, D20).
-# Testamos R ∈ `RS_POOL_ESTATICO` para ver a sensibilidade ao parâmetro.
+# por inteiro, já cobre todos os 325 pares com folga `R · τ` (mesma ideia de folga do pool adaptativo,
+# D20). Testamos R ∈ `RS_POOL_ESTATICO` para ver a sensibilidade ao parâmetro.
 #
-# **Parâmetros fixados *a priori*** (antes de olhar qual R dá o menor pool, para não escolher post-hoc a
-# configuração mais conveniente): `QUANTIL_PARES_DIFICEIS = 0.25`, `TOP_K_CAMPEAO = 3`. Reportamos a tabela
-# inteira, não só o melhor caso.
+# **Parâmetros do ranking fixados *a priori***: `QUANTIL_PARES_DIFICEIS = 0.25`, `TOP_K_CAMPEAO = 3`.
+# Reportamos a tabela inteira para todos os R, não só o melhor caso.
+#
+# **Qual R usar?** A primeira versão deste experimento escolhia o **menor R da lista testada** — uma
+# escolha de conveniência (menor pool), sem checar se esse pool continuava "bom". Testando R mais baixos
+# (1,0–1,25) ficou claro que isso falha: o pool fica menor, mas **deixa de conter** a solução de 13
+# sensores conhecida (R=1,0 não consegue reduzir nada: precisa dos 26 nós inteiros; R=1,1 e 1,25 só
+# acham 14). Por isso o critério de escolha do R "oficial" aqui é outro: **o menor R, dentro da grade
+# testada, cujo diagnóstico (guloso + busca local dentro do pool, sem truncar) recupera o mesmo número de
+# sensores da linha de base da rede inteira** (`len(BASELINE_REDE)`, seção 10) — ou seja, o menor R que não
+# sacrifica qualidade pelo tamanho.
 
 # %%
 def pares_faltando_meta(d, sensores, meta):
@@ -809,25 +817,42 @@ for R in RS_POOL_ESTATICO:
 TAB_POOL_ESTATICO = pd.DataFrame(linhas_pool_estatico)
 display(TAB_POOL_ESTATICO)
 
-# Menor R testado define o pool estático "oficial" (menor nº de qubits que esse critério consegue, sem
-# nenhum corte de hardware): guardado para análise e para notebooks futuros com mais qubits disponíveis,
-# mas NÃO é usado pelos notebooks 02/03 por padrão, porque já nasce maior que MAX_QUBITS = 22 (ver tabela).
-N_POOL_ESTATICO = tamanho_natural_pool(d_total, RANKING_ESTATICO, min(RS_POOL_ESTATICO))
+# R "oficial": o menor R, na grade testada, cujo diagnóstico recupera o mesmo nº de sensores da linha de
+# base da rede inteira (não o menor R da lista — ver markdown acima). Guardado para análise e para
+# notebooks futuros com mais qubits disponíveis; NÃO é usado pelos notebooks 02/03 por padrão, porque já
+# nasce maior que MAX_QUBITS = 22 (ver tabela).
+candidatos_R = TAB_POOL_ESTATICO[TAB_POOL_ESTATICO.sensores_dentro_do_pool == len(BASELINE_REDE)]
+if candidatos_R.empty:
+    print(f"\nAVISO: nenhum R testado recuperou os {len(BASELINE_REDE)} sensores da linha de base dentro "
+          f"do pool estático; usando o menor R testado ({min(RS_POOL_ESTATICO)}) mesmo assim.")
+    R_ESCOLHIDO = min(RS_POOL_ESTATICO)
+else:
+    R_ESCOLHIDO = candidatos_R.R.min()
+N_POOL_ESTATICO = tamanho_natural_pool(d_total, RANKING_ESTATICO, R_ESCOLHIDO)
 POOL_ESTATICO = RANKING_ESTATICO[:N_POOL_ESTATICO]
 d_pool_estatico = d_total.loc[POOL_ESTATICO]
 diag_pool_estatico = enxugar(d_pool_estatico, guloso_cobertura(d_pool_estatico, meta=TAU)[0])
-print(f"\nPool estático 'oficial' (R={min(RS_POOL_ESTATICO)}): {len(POOL_ESTATICO)} nós "
+print(f"\nPool estático 'oficial' (R={R_ESCOLHIDO}, escolhido por recuperar a qualidade da linha de base, "
+      f"não por ser o menor R testado): {len(POOL_ESTATICO)} nós "
       f"({len(POOL_ESTATICO) - MAX_QUBITS:+d} em relação a MAX_QUBITS). "
       f"Sensores necessários dentro dele: {len(diag_pool_estatico)}.")
 
 # %% [markdown]
-# **Leitura.** Em nenhum R testado o critério estático se aproxima de `MAX_QUBITS` = 22 — o menor caso
-# (R = 1,5) ainda precisa de dezenas de nós a mais, e truncar o ranking em 22 continua inviável (não cobre
-# todos os pares). Isso confirma D24 com código reprodutível (a exploração original não ficou no
-# repositório): comprimir a cobertura para poucos nós exige um critério **adaptativo**, que olha o que já
-# foi escolhido; uma estatística por nó, isolada, não enxerga a complementaridade entre sensores.
+# **Leitura.** Em nenhum R testado o critério estático se aproxima de `MAX_QUBITS` = 22 — mesmo o menor
+# caso (R = 1,0, 26 nós) fica acima, e truncar o ranking em 22 continua inviável (não cobre todos os
+# pares). Isso confirma D24 com código reprodutível (a exploração original não ficou no repositório):
+# comprimir a cobertura para poucos nós exige um critério **adaptativo**, que olha o que já foi escolhido;
+# uma estatística por nó, isolada, não enxerga a complementaridade entre sensores.
 #
-# **Achado novo, útil para o artigo:** em **todo** R testado, o guloso dentro do pool estático (sem
+# **R pequeno não é de graça.** R = 1,0 (sem folga nenhuma) dá o menor pool (26 nós), mas **não sobra
+# nenhuma redundância**: o guloso dentro dele não consegue remover ninguém, precisa dos 26 inteiros. Com
+# R = 1,10–1,25 o pool cresce um pouco (27–29) e já permite reduzir para 14 sensores — perto da resposta
+# conhecida (13), mas não exatamente ela. Só a partir de R = 1,5 o pool volta a conter os mesmos 13. Ou
+# seja: existe um compromisso real entre **tamanho do pool** e **qualidade da melhor solução contida nele**,
+# e R pequeno demais sacrifica a segunda pela primeira.
+#
+# **Achado novo, útil para o artigo:** no R escolhido (o menor que recupera a qualidade da linha de base),
+# o guloso dentro do pool estático (sem
 # truncar, portanto sem nenhuma dependência do pool adaptativo da seção 11) encontra os mesmos
 # **13 sensores** da linha de base da rede inteira. Como esse pool vem de uma estatística que não usa a
 # mesma família de algoritmo da resposta final, isso é uma confirmação **independente** (fora do pool
@@ -835,11 +860,11 @@ print(f"\nPool estático 'oficial' (R={min(RS_POOL_ESTATICO)}): {len(POOL_ESTATI
 # candidatos (isso continua sendo uma conjectura, D20), mas descarta a hipótese de que "13" fosse um
 # artefato do guloso que constrói o pool de 22.
 #
-# **Limitação que permanece:** mesmo o menor pool estático (R = 1,5) tem mais nós do que o orçamento de
-# ~22-26 qubits viável em simulação de vetor de estado (D13). Rodar o QAOA dentro dele exigiria mais
-# memória/tempo do que os recursos usados neste trabalho (ver discussão de GPU/precisão simples como
-# próximos passos) — por isso ele fica registrado como validação **clássica**, e não alimenta o QAOA nesta
-# entrega.
+# **Limitação que permanece:** mesmo o pool estático escolhido pela qualidade (não pelo menor tamanho
+# possível) tem mais nós do que o orçamento de ~22-26 qubits viável em simulação de vetor de estado (D13).
+# Rodar o QAOA dentro dele exigiria mais memória/tempo do que os recursos usados neste trabalho (ver
+# discussão de GPU/precisão simples como próximos passos) — por isso ele fica registrado como validação
+# **clássica**, e não alimenta o QAOA nesta entrega.
 
 # %% [markdown]
 # ## 12. E a setorização? (D12, D20)

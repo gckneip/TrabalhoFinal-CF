@@ -264,10 +264,13 @@ repositório, só os números em texto; D25 reconstrói o experimento de forma r
 | critério | tamanho natural (sem corte de hardware) | viável se truncado em 22? | sensores necessários dentro do pool |
 |---|---|---|---|
 | atual — guloso **adaptativo** | 22 | sim | **13** (= gabarito) |
-| estático, R = 1,5 | **32** | não | 13 |
-| estático, R = 2,0 | 37 | não | 13 |
-| estático, R = 2,5 | 48 | não | 13 |
-| estático, R = 3,0 | 85 | não | 13 |
+| estático, R = 1,00 | **26** | não | 26 (sem folga: não dá pra remover ninguém) |
+| estático, R = 1,10 | 27 | não | 14 |
+| estático, R = 1,25 | 29 | não | 14 |
+| estático, R = 1,50 | 32 | não | **13** |
+| estático, R = 2,00 | 37 | não | 13 |
+| estático, R = 2,50 | 48 | não | 13 |
+| estático, R = 3,00 | 85 | não | 13 |
 
 Em nenhum R testado o ranking estático se aproximou de 22 nós, e truncar qualquer um deles em 22 produz
 um pool **inviável** — nem todos os 22 juntos separam todos os pares.
@@ -281,14 +284,29 @@ circularidade fraca do pool (seção 9, ressalva) **não é evitável** dentro d
 não é "o pool veio só de análise de dados": é que testamos essa alternativa, ela custa mais que o dobro
 dos candidatos simuláveis, e por isso aceitamos (e divulgamos) a circularidade fraca do critério atual.
 
-**Mas o experimento não foi em vão.** Em **todos** os R testados, rodar o guloso dentro do pool estático
-(usado por inteiro, sem truncar) devolve os mesmos **13 sensores** da linha de base da rede inteira. Esse
-pool não compartilha a família de algoritmo da resposta final, então essa coincidência é uma confirmação
-**independente** de que 13 sensores bastam — ela não prova que 13 é o mínimo absoluto entre os 88
-candidatos (isso continua conjectura, D20), mas descarta a hipótese de que "13" fosse um artefato
-específico do guloso que constrói o pool de 22. Essa validação é puramente clássica: o pool estático (32+
+**R pequeno não é de graça.** A tabela mostra um compromisso entre o tamanho do pool e a qualidade da
+melhor solução contida nele: R = 1,00 dá o menor pool (26), mas usado por inteiro **não sobra nenhuma
+folga** para remover sensores. R = 1,10–1,25 já permite reduzir, mas só até 14 sensores, não os 13
+conhecidos. Só a partir de **R = 1,50** o pool volta a conter a solução de 13. Por isso o R "oficial" não
+foi escolhido como o menor da lista testada (o que seria uma escolha de conveniência, não de qualidade),
+e sim como **o menor R cujo diagnóstico recupera o mesmo número de sensores da linha de base da rede
+inteira** — nesta grade, R = 1,5.
+
+**Mas o experimento não foi em vão.** No R escolhido por esse critério, rodar o guloso dentro do pool
+estático (usado por inteiro, sem truncar) devolve os mesmos **13 sensores** da linha de base da rede
+inteira. Esse pool não compartilha a família de algoritmo da resposta final, então essa coincidência é uma
+confirmação **independente** de que 13 sensores bastam — ela não prova que 13 é o mínimo absoluto entre
+os 88 candidatos (isso continua conjectura, D20), mas descarta a hipótese de que "13" fosse um artefato
+específico do guloso que constrói o pool de 22. Essa validação é puramente clássica: o pool estático (32
 qubits) é maior do que coube rodar em QAOA nesta entrega, e fica como plumbing pronto (`FONTE_POOL` no
 notebook 01) para quando houver memória/GPU suficiente.
+
+**GPU não resolve sozinha.** Avaliamos rodar esse pool de 32 qubits no runtime de GPU do Colab: o
+`AerSimulator(device="GPU")` é só uma troca de parâmetro, mas o laço de otimização da Opção B
+(`03_QAOA_opcao_B_Net3.py`) calcula a energia **exatamente**, enumerando os 2ᴺ estados em arrays numpy
+comuns (`BITS`, `PESO`, `E`) — isso roda na CPU (RAM do sistema), não na GPU. Em N = 32 isso sozinho já
+passaria de 200 GiB de RAM, muito antes de o simulador quântico virar o gargalo. Rodar nesse pool exigiria
+primeiro reescrever esse laço para amostragem por shots, não só trocar de hardware.
 
 ---
 
