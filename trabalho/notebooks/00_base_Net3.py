@@ -77,6 +77,9 @@ SIGMAS_TESTE = [0.05, 0.10, 0.20]  # D08: análise de sensibilidade ao valor de 
 LIMIAR_FRONTEIRA = 0.20         # D12: vazamento entra no setor que concentra >= 20% do seu sinal
 MAX_QUBITS = 22                 # D13: limite de candidatos (qubits) por problema quântico
 REDUNDANCIA_POOL = 2            # D20: pool = cobertura gulosa com meta 2τ por par (cada par coberto "duas vezes")
+QUANTIL_PARES_DIFICEIS = 0.25   # D25: "pares difíceis" = quartil inferior de D_jk com os 88 candidatos inteiros
+TOP_K_CAMPEAO = 3               # D25: nº de "campeões" (melhores separadores) considerados por par difícil
+RS_POOL_ESTATICO = [1.5, 2.0, 2.5, 3.0]  # D25: folgas testadas para o critério estático de pool
 SEMENTE = 42
 
 print("Executando no Colab:", EM_COLAB)
@@ -739,6 +742,106 @@ desenhar_rede(ax, cor_no=["tab:orange" if n in POOL_REDE else ("black" if n in N
 plt.savefig(f"{PASTA_FIGURAS}/06_pool.png", dpi=100, bbox_inches="tight"); plt.show()
 
 # %% [markdown]
+# ## 11.1 O pool precisa ser adaptativo? Critério estático, sem gabarito nem adaptação (D24, D25)
+#
+# O pool da seção 11 é construído pelo **mesmo guloso adaptativo** que resolve o problema final (só com
+# meta mais folgada). Isso é uma circularidade fraca (D23, item 5): não usa a resposta, mas usa a mesma
+# família de algoritmo que a encontra. A pergunta de D24 é se dá para montar o pool por uma **estatística
+# por nó, calculada uma única vez**, sem nenhuma etapa que já "raciocine" sobre cobertura.
+#
+# **Critério.** Para cada nó *i*, combinamos duas estatísticas calculadas sobre os 88 candidatos inteiros,
+# sem olhar o que já foi escolhido:
+#
+# - **(a) soma**: Σ_pares d_i,jk (quanto o nó contribui, somado sobre os 325 pares);
+# - **(b) campeão dos pares difíceis**: frequência com que o nó está entre os `TOP_K_CAMPEAO` melhores
+#   separadores (maior d_i,jk) nos pares mais difíceis de separar — o quartil inferior (`QUANTIL_PARES_DIFICEIS`)
+#   de D_jk somado sobre os 88 candidatos.
+#
+# As duas pontuações são normalizadas (min-max) e somadas com peso igual. O **ranking** resultante é fixo;
+# o pool é o **prefixo** desse ranking, e o **tamanho** também vem dos dados: o menor prefixo que, usado
+# por inteiro, já cobre todos os 325 pares com folga `R · τ` (mesma folga do pool adaptativo, D20).
+# Testamos R ∈ `RS_POOL_ESTATICO` para ver a sensibilidade ao parâmetro.
+#
+# **Parâmetros fixados *a priori*** (antes de olhar qual R dá o menor pool, para não escolher post-hoc a
+# configuração mais conveniente): `QUANTIL_PARES_DIFICEIS = 0.25`, `TOP_K_CAMPEAO = 3`. Reportamos a tabela
+# inteira, não só o melhor caso.
+
+# %%
+def pares_faltando_meta(d, sensores, meta):
+    """Como `pares_faltando`, mas com folga `meta` arbitrária (em vez de fixar em TAU)."""
+    D = d.loc[list(sensores)].values.sum(axis=0) if len(sensores) else np.zeros(d.shape[1])
+    return int((D < meta - 1e-9).sum())
+
+def ranking_estatico_candidatos(d, quantil_dificeis=QUANTIL_PARES_DIFICEIS, top_k=TOP_K_CAMPEAO):
+    """Ranking estático por nó: soma da contribuição a todos os pares + frequência como campeão
+    (um dos `top_k` melhores separadores) entre os pares mais difíceis (quartil inferior de D_jk)."""
+    D_todos_88 = d.sum(axis=0)
+    pares_dificeis = D_todos_88.index[D_todos_88 <= D_todos_88.quantile(quantil_dificeis)]
+    soma = d.sum(axis=1)
+    campeao = pd.Series(0, index=d.index)
+    for par in pares_dificeis:
+        campeao[d[par].nlargest(top_k).index] += 1
+    soma_norm = (soma - soma.min()) / (soma.max() - soma.min())
+    campeao_norm = (campeao - campeao.min()) / (campeao.max() - campeao.min() + 1e-12)
+    return (soma_norm + campeao_norm).sort_values(ascending=False).index.tolist()
+
+def tamanho_natural_pool(d, ranking, R):
+    """Menor prefixo do ranking que cobre todos os pares com folga R*TAU, sem nenhum corte de hardware."""
+    for n in range(1, len(ranking) + 1):
+        if pares_faltando_meta(d, ranking[:n], R * TAU) == 0:
+            return n
+    return len(ranking)
+
+RANKING_ESTATICO = ranking_estatico_candidatos(d_total)
+print("Top 15 do ranking estático (sem adaptação):", RANKING_ESTATICO[:15])
+
+linhas_pool_estatico = []
+for R in RS_POOL_ESTATICO:
+    n = tamanho_natural_pool(d_total, RANKING_ESTATICO, R)
+    prefixo = RANKING_ESTATICO[:n]
+    d_pref = d_total.loc[prefixo]
+    sel_estatico = enxugar(d_pref, guloso_cobertura(d_pref, meta=TAU)[0])
+    linhas_pool_estatico.append({
+        "R": R, "tamanho_natural": n,
+        "viavel_truncado_em_22": pares_faltando_meta(d_total, RANKING_ESTATICO[:MAX_QUBITS], TAU) == 0,
+        "sensores_dentro_do_pool": len(sel_estatico),
+    })
+TAB_POOL_ESTATICO = pd.DataFrame(linhas_pool_estatico)
+display(TAB_POOL_ESTATICO)
+
+# Menor R testado define o pool estático "oficial" (menor nº de qubits que esse critério consegue, sem
+# nenhum corte de hardware): guardado para análise e para notebooks futuros com mais qubits disponíveis,
+# mas NÃO é usado pelos notebooks 02/03 por padrão, porque já nasce maior que MAX_QUBITS = 22 (ver tabela).
+N_POOL_ESTATICO = tamanho_natural_pool(d_total, RANKING_ESTATICO, min(RS_POOL_ESTATICO))
+POOL_ESTATICO = RANKING_ESTATICO[:N_POOL_ESTATICO]
+d_pool_estatico = d_total.loc[POOL_ESTATICO]
+diag_pool_estatico = enxugar(d_pool_estatico, guloso_cobertura(d_pool_estatico, meta=TAU)[0])
+print(f"\nPool estático 'oficial' (R={min(RS_POOL_ESTATICO)}): {len(POOL_ESTATICO)} nós "
+      f"({len(POOL_ESTATICO) - MAX_QUBITS:+d} em relação a MAX_QUBITS). "
+      f"Sensores necessários dentro dele: {len(diag_pool_estatico)}.")
+
+# %% [markdown]
+# **Leitura.** Em nenhum R testado o critério estático se aproxima de `MAX_QUBITS` = 22 — o menor caso
+# (R = 1,5) ainda precisa de dezenas de nós a mais, e truncar o ranking em 22 continua inviável (não cobre
+# todos os pares). Isso confirma D24 com código reprodutível (a exploração original não ficou no
+# repositório): comprimir a cobertura para poucos nós exige um critério **adaptativo**, que olha o que já
+# foi escolhido; uma estatística por nó, isolada, não enxerga a complementaridade entre sensores.
+#
+# **Achado novo, útil para o artigo:** em **todo** R testado, o guloso dentro do pool estático (sem
+# truncar, portanto sem nenhuma dependência do pool adaptativo da seção 11) encontra os mesmos
+# **13 sensores** da linha de base da rede inteira. Como esse pool vem de uma estatística que não usa a
+# mesma família de algoritmo da resposta final, isso é uma confirmação **independente** (fora do pool
+# adaptativo de 22) de que 13 sensores bastam — não prova que 13 é o mínimo absoluto entre os 88
+# candidatos (isso continua sendo uma conjectura, D20), mas descarta a hipótese de que "13" fosse um
+# artefato do guloso que constrói o pool de 22.
+#
+# **Limitação que permanece:** mesmo o menor pool estático (R = 1,5) tem mais nós do que o orçamento de
+# ~22-26 qubits viável em simulação de vetor de estado (D13). Rodar o QAOA dentro dele exigiria mais
+# memória/tempo do que os recursos usados neste trabalho (ver discussão de GPU/precisão simples como
+# próximos passos) — por isso ele fica registrado como validação **clássica**, e não alimenta o QAOA nesta
+# entrega.
+
+# %% [markdown]
 # ## 12. E a setorização? (D12, D20)
 #
 # Com o objetivo "mínimo de sensores", avaliamos se resolver cada setor separadamente e unir as
@@ -800,6 +903,8 @@ saida = {
     "detectaveis": DETECTAVEIS, "indetectaveis": INDETECTAVEIS, "contaminados": CONTAMINADO,
     "candidatos": CANDIDATOS, "cenarios": CENARIOS, "d_total": d_total,
     "pool": POOL_REDE, "d_pool": d_pool,
+    "pool_estatico": POOL_ESTATICO, "d_pool_estatico": d_pool_estatico,
+    "tabela_pool_estatico": TAB_POOL_ESTATICO, "diagnostico_pool_estatico": diag_pool_estatico,
     "baseline_rede": BASELINE_REDE, "baseline_trajetoria": traj_guloso, "diagnostico_pool": diag_pool,
     "setor3": SETOR3, "setor2": SETOR2, "tabela_setores": TAB_SETORES,
     "coord": COORD, "ligacoes": LIGACOES,
