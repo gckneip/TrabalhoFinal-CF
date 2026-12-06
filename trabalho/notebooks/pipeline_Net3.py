@@ -18,6 +18,8 @@
 #    violação", com a violação aproximada por uma regressão quadrática.
 # 5. **QAOA.** Mixer R_X (todos os números de sensores ao mesmo tempo), varredura do preço P, e cada
 #    configuração medida é julgada pela violação **verdadeira**.
+# 6. **Auditoria.** Só no fim, o mínimo exato (programação inteira) diz se o guloso, o pool e o QAOA
+#    chegaram ao ótimo. Ele não entra em nenhuma etapa anterior (D17).
 #
 # **Decisões metodológicas.** Os códigos **Dxx** remetem ao arquivo `docs/DECISOES.md` do repositório
 # (https://github.com/gckneip/TrabalhoFinal-CF), onde estão o contexto, as alternativas descartadas e a
@@ -56,10 +58,11 @@ except ImportError:          # execução fora do Jupyter
 from qiskit import QuantumCircuit, transpile
 from qiskit.circuit import ParameterVector
 from qiskit_aer import AerSimulator
-from scipy.optimize import minimize
+from scipy.optimize import minimize, milp, LinearConstraint, Bounds
 
 pd.set_option("display.width", 200)
 pd.set_option("display.max_colwidth", 200)
+pd.set_option("display.max_columns", None)
 
 # %% [markdown]
 # Todos os parâmetros ficam na célula abaixo, cada um com a decisão que o justifica. Nenhum número
@@ -109,6 +112,10 @@ GRADE = 8                       # D23: grade GRADE × GRADE de (γ, β) para ini
 MAXITER = 80                    # D23: iterações do COBYLA por camada
 SEMENTE = 42
 
+# ---------------- Figuras ----------------
+DPI_FIGURAS = 200               # resolução das figuras gravadas (usadas no artigo)
+FOLGA_K_FREQUENCIA = 1          # figura 08: frequência de cada nó nos shots viáveis com k ≤ (menor k viável) + 1
+
 os.makedirs(PASTA_SAIDA, exist_ok=True)
 for caminho, relativo in [(CAMINHO_CSV, "datasets/main_dataset.csv"), (CAMINHO_INP, "net3_inp/Net3.inp")]:
     if not os.path.exists(caminho):
@@ -119,7 +126,7 @@ print("Colab:", EM_COLAB, "| CSV:", CAMINHO_CSV, "| INP:", CAMINHO_INP)
 print(f"σ = {SIGMA_SENSOR} m | τ = {TAU} | MAX_QUBITS = {MAX_QUBITS} | preços P = {PRECOS}")
 
 def salvar_figura(nome):
-    plt.savefig(os.path.join(PASTA_SAIDA, nome), dpi=100, bbox_inches="tight")
+    plt.savefig(os.path.join(PASTA_SAIDA, nome), dpi=DPI_FIGURAS, bbox_inches="tight")
 
 # %% [markdown]
 # ## 1. Dados
@@ -206,28 +213,56 @@ COORD = {r[0]: (float(r[1]), float(r[2])) for r in inp["COORDINATES"]}
 LIGACOES = [(r[1], r[2], "cano") for r in inp["PIPES"]] + [(r[1], r[2], "bomba") for r in inp["PUMPS"]]
 assert set(map(str, NOS)) == {r[0] for r in inp["JUNCTIONS"]}, "nós do CSV != junções do .inp"
 
-def desenhar_rede(ax, cor_no, tamanho_no=30, destacar=None, titulo=""):
-    """Canos em cinza, bombas em preto, tanques/reservatórios como quadrados; `destacar` = anéis ciano."""
+def desenhar_rede(ax, cor_no, tamanho_no=30, destacar=None, titulo="", legenda=None, rotular=None,
+                  cmap=None, vmin=None, vmax=None):
+    """Canos em cinza, bombas em preto, tanques/reservatórios como quadrados; `destacar` = anéis ciano.
+
+    `legenda`: lista de (rótulo, cor, tamanho) para os tipos de nó (tanques e bombas entram sozinhos).
+    `rotular`: nós com número escrito (None = todos). `cmap`: `cor_no` numérico pintado por esse mapa de cores.
+    Devolve o scatter dos nós (para uma barra de cores)."""
     for a, b, tipo in LIGACOES:
         (x1, y1), (x2, y2) = COORD[a], COORD[b]
         ax.plot([x1, x2], [y1, y2], color="k" if tipo == "bomba" else "#aaa", lw=2.5 if tipo == "bomba" else 1, zorder=1)
     for n in ["River", "Lake", "1", "2", "3"]:
         x, y = COORD[n]
-        ax.scatter(x, y, s=140, marker="s", c="navy", zorder=4)
-        ax.annotate(("Tanque " + n) if n.isdigit() else n, (x, y), xytext=(6, -12), textcoords="offset points",
-                    fontsize=9, weight="bold", color="navy")
-    xs, ys = [COORD[str(n)][0] for n in NOS], [COORD[str(n)][1] for n in NOS]
-    ax.scatter(xs, ys, c=cor_no, s=tamanho_no, edgecolors="k", linewidths=0.4, zorder=3)
+        ax.scatter(x, y, s=140, marker="s", c="navy", zorder=2)        # abaixo dos nós (o nó 50 fica junto ao Tanque 2)
+        ax.annotate(("Tanque " + n) if n.isdigit() else n, (x, y), xytext=(-8, 9), textcoords="offset points",
+                    ha="right", fontsize=9, weight="bold", color="navy")
+    xs, ys = np.array([COORD[str(n)][0] for n in NOS]), np.array([COORD[str(n)][1] for n in NOS])
+    tam = np.broadcast_to(np.asarray(tamanho_no, dtype=float), (len(NOS),))
+    if cmap is None:
+        pontos = ax.scatter(xs, ys, c=cor_no, s=tam, edgecolors="k", linewidths=0.4, zorder=3)
+    else:                                                             # NaN = nó sem valor, em cinza
+        valor = np.asarray(cor_no, dtype=float)
+        vazio = np.isnan(valor)
+        ax.scatter(xs[vazio], ys[vazio], c="#ccc", s=tam[vazio], edgecolors="k", linewidths=0.4, zorder=3)
+        pontos = ax.scatter(xs[~vazio], ys[~vazio], c=valor[~vazio], s=tam[~vazio], edgecolors="k", linewidths=0.4,
+                            zorder=3, cmap=cmap, vmin=vmin, vmax=vmax)
     if destacar is not None:
         ax.scatter([COORD[str(n)][0] for n in destacar], [COORD[str(n)][1] for n in destacar],
                    s=260, facecolors="none", edgecolors="cyan", linewidths=2.5, zorder=5)
-    for n, x, y in zip(NOS, xs, ys):
-        ax.annotate(str(n), (x, y), xytext=(3, 3), textcoords="offset points", fontsize=6)
+    rotulados = [i for i, n in enumerate(NOS) if rotular is None or n in rotular]
+    perto = 0.03 * (xs.max() - xs.min())
+    for i in rotulados:
+        # rótulo à esquerda quando há outro nó rotulado logo à direita (evita números sobrepostos)
+        vizinho_dir = any(0 < xs[j] - xs[i] < perto and abs(ys[j] - ys[i]) < perto for j in rotulados)
+        ax.annotate(str(NOS[i]), (xs[i], ys[i]), xytext=(-4, 4) if vizinho_dir else (4, 4), textcoords="offset points",
+                    ha="right" if vizinho_dir else "left",
+                    fontsize=6 if rotular is None else 9, weight="normal" if rotular is None else "bold", zorder=6)
+    if legenda is not None:
+        for rotulo, cor, tam in legenda:
+            ax.scatter([], [], c=cor, s=tam, edgecolors="k", linewidths=0.4, label=rotulo)
+        ax.scatter([], [], s=90, marker="s", c="navy", label="tanque / reservatório")
+        ax.plot([], [], color="k", lw=2.5, label="bomba")
+        ax.legend(loc="lower left", fontsize=9, framealpha=0.9)
     ax.set_aspect("equal"); ax.axis("off"); ax.set_title(titulo)
+    return pontos
 
 fig, ax = plt.subplots(figsize=(10, 10))
 desenhar_rede(ax, ["tab:red" if n in NOS_BOMBA else ("tab:orange" if n in VAZAMENTOS else "tab:green") for n in NOS],
-              titulo="Net3: laranja = nó que vazou; vermelho = nó de bomba (D04)")
+              titulo="Rede Net3 (92 nós)",
+              legenda=[("nó com episódio de vazamento", "tab:orange", 30), ("nó sem vazamento", "tab:green", 30),
+                       ("nó de bomba (sem sensor, D04)", "tab:red", 30)])
 salvar_figura("02_mapa.png"); plt.show()
 
 # %% [markdown]
@@ -428,7 +463,8 @@ t0 = time.time()
 sel_guloso, traj_guloso = guloso_cobertura(d_total)
 SOLUCAO_CLASSICA = sorted(enxugar(d_total, sel_guloso))
 K_CLASSICO = len(SOLUCAO_CLASSICA)
-print(f"Guloso: {len(sel_guloso)} sensores -> após a busca local: {K_CLASSICO} sensores ({time.time() - t0:.1f} s)")
+T_GULOSO = time.time() - t0
+print(f"Guloso: {len(sel_guloso)} sensores -> após a busca local: {K_CLASSICO} sensores ({T_GULOSO:.1f} s)")
 print("Solução clássica:", SOLUCAO_CLASSICA, "| viável:", pares_faltando(d_total, SOLUCAO_CLASSICA) == 0)
 
 fig, ax = plt.subplots(figsize=(8, 4))
@@ -486,6 +522,7 @@ def tamanho_natural(d, ranking, R):
 
 # %%
 def ranking_individual(d):
+    """Tabela das notas de cada nó, do melhor para o pior: (a) soma, (b) campeão e a nota final normalizada."""
     D_todos = d.sum(axis=0)
     dificeis = D_todos.index[D_todos <= D_todos.quantile(QUANTIL_PARES_DIFICEIS)]
     soma = d.sum(axis=1)
@@ -493,9 +530,16 @@ def ranking_individual(d):
     for par in dificeis:
         campeao[d[par].nlargest(TOP_K_CAMPEAO).index] += 1
     norm = lambda s: (s - s.min()) / (s.max() - s.min() + 1e-12)
-    return (norm(soma) + norm(campeao)).sort_values(ascending=False).index.tolist()
+    notas = pd.DataFrame({"soma (a)": soma, "campeão (b)": campeao, "nota": norm(soma) + norm(campeao)})
+    return notas.sort_values("nota", ascending=False), len(dificeis)
 
-RANKING_INDIVIDUAL = ranking_individual(d_total)
+NOTAS_INDIVIDUAIS, N_DIFICEIS = ranking_individual(d_total)
+RANKING_INDIVIDUAL = NOTAS_INDIVIDUAIS.index.tolist()
+print(f"Pares difíceis (quartil inferior): {N_DIFICEIS} de {d_total.shape[1]}")
+print("Top 10 pela nota (a), contribuição somada sobre os pares:")
+display(NOTAS_INDIVIDUAIS.sort_values("soma (a)", ascending=False).head(10).round(3))
+print(f"Top 10 pela nota (b), vezes entre os {TOP_K_CAMPEAO} melhores separadores de um par difícil:")
+display(NOTAS_INDIVIDUAIS.sort_values("campeão (b)", ascending=False, kind="stable").head(10).round(3))
 linhas = []
 for R in RS_POOL:
     n = tamanho_natural(d_total, RANKING_INDIVIDUAL, R)
@@ -506,6 +550,8 @@ display(TAB_ESTATICO)
 R_ESTATICO = TAB_ESTATICO[TAB_ESTATICO["sensores dentro do pool"] <= K_CLASSICO].R.min()
 POOL_ESTATICO = RANKING_INDIVIDUAL[:tamanho_natural(d_total, RANKING_INDIVIDUAL, R_ESTATICO)]
 print(f"Pool estático: R = {R_ESTATICO} -> {len(POOL_ESTATICO)} nós (ainda acima de {MAX_QUBITS})")
+print("Pool estático = prefixo do ranking individual:")
+display(NOTAS_INDIVIDUAIS.loc[POOL_ESTATICO].round(3))
 
 # %% [markdown]
 # ### 4.2 Ranking pela contribuição ao grupo e pool coletivo (D27)
@@ -538,6 +584,7 @@ display(pd.DataFrame(linhas))
 if POOL_COLETIVO is None:
     POOL_COLETIVO = POOL_ESTATICO
 print(f"Pool coletivo: {len(POOL_COLETIVO)} nós; saíram do estático: {sorted(set(POOL_ESTATICO) - set(POOL_COLETIVO))}")
+display(INSUBST.loc[RANKING_COLETIVO].round(3).to_frame("insubstituibilidade").T)
 
 # %% [markdown]
 # ### 4.3 Poda por regressão: do pool coletivo para `MAX_QUBITS` nós (D29)
@@ -598,6 +645,8 @@ POOL = [n for n in POOL_COLETIVO if n not in CORTADOS]
 N = len(POOL)
 menor, frac = diagnostico_ordens(d_total, POOL, N_ORDENS_DIAGNOSTICO, SEMENTE)
 print(f"Obrigatórios: {OBRIGATORIOS} | cortados: {sorted(CORTADOS)}")
+print("Nota g dos nós livres (maior = mais redundante; os primeiros são cortados):")
+display(NOTA_G.sort_values(ascending=False).round(3).to_frame("g").T)
 print(f"Pool final: {N} qubits -> {sorted(POOL)}")
 print(f"Viável usando só o pool: {pares_faltando(d_total, POOL) == 0} | diagnóstico guloso: {menor} sensores "
       f"em {frac:.0%} das ordens (solução clássica na rede inteira: {K_CLASSICO})")
@@ -606,7 +655,9 @@ fig, ax = plt.subplots(figsize=(10, 10))
 desenhar_rede(ax, ["tab:orange" if n in POOL else ("tab:purple" if n in CORTADOS else ("black" if n in NOS_BOMBA else "#ccc"))
                    for n in NOS],
               tamanho_no=[90 if n in POOL or n in CORTADOS else 25 for n in NOS],
-              titulo=f"Pool de {N} qubits (laranja) e nós cortados pela regressão (roxo)")
+              titulo=f"Pool de {N} qubits e nós cortados pela regressão",
+              legenda=[(f"pool ({N} qubits)", "tab:orange", 90), (f"cortado pela regressão ({len(CORTADOS)})", "tab:purple", 90),
+                       ("fora do pool", "#ccc", 25), ("nó de bomba", "black", 25)])
 salvar_figura("06_pool.png"); plt.show()
 
 # %% [markdown]
@@ -808,7 +859,8 @@ t_qaoa = time.time()
 for P_ in PRECOS:
     for p, idx in otimizar_e_medir(P_).items():
         AMOSTRAS[(P_, p)] = idx
-print(f"QAOA: {len(AMOSTRAS)} execuções em {(time.time() - t_qaoa) / 60:.1f} min")
+T_QAOA = time.time() - t_qaoa
+print(f"QAOA: {len(AMOSTRAS)} execuções em {T_QAOA / 60:.1f} min")
 
 # %% [markdown]
 # ### 6.4 Resultados por preço P
@@ -872,11 +924,32 @@ else:
 
     nucleo = set.intersection(*[set(c) for c in por_config[por_config.k == K_QAOA]["nós"]])
     print(f"Nós presentes em todas as soluções com {K_QAOA} sensores: {sorted(nucleo)}")
-    fig, ax = plt.subplots(figsize=(10, 10))
-    desenhar_rede(ax, ["tab:orange" if n in MELHOR_QAOA else ("black" if n in NOS_BOMBA else "#ccc") for n in NOS],
-                  tamanho_no=[110 if n in MELHOR_QAOA else 25 for n in NOS], destacar=SOLUCAO_CLASSICA,
-                  titulo=f"Solução do QAOA com {K_QAOA} sensores (laranja) e solução clássica com {K_CLASSICO} (anéis ciano)")
-    salvar_figura("08_solucao.png"); plt.show()
+
+# %% [markdown]
+# **Os nós na rede (D32).** À esquerda, a melhor configuração medida (a de menos sensores; em empate, a mais
+# medida). À direita, quantas vezes cada nó do pool aparece nas medições viáveis com até
+# k_min + `FOLGA_K_FREQUENCIA` sensores, contando cada shot: é a "preferência" do QAOA entre as respostas
+# boas, e não depende de uma única medição.
+
+# %%
+if MELHOR_QAOA is not None:
+    boas = VIAVEIS[VIAVEIS.k <= K_QAOA + FOLGA_K_FREQUENCIA]
+    FREQ_QAOA = pd.Series({n: boas.loc[boas["nós"].apply(lambda c: n in c), "shots"].sum() / boas.shots.sum()
+                           for n in POOL})
+    print(f"Frequência de cada nó em {boas.shots.sum()} shots viáveis com k ≤ {K_QAOA + FOLGA_K_FREQUENCIA}:")
+    display(FREQ_QAOA.sort_values(ascending=False).round(2).to_frame("frequência").T)
+
+    fig, ax = plt.subplots(1, 2, figsize=(20, 10))
+    desenhar_rede(ax[0], ["tab:orange" if n in MELHOR_QAOA else ("black" if n in NOS_BOMBA else "#ccc") for n in NOS],
+                  tamanho_no=[140 if n in MELHOR_QAOA else 20 for n in NOS], rotular=MELHOR_QAOA,
+                  titulo=f"(a) Melhor configuração medida pelo QAOA: {K_QAOA} sensores",
+                  legenda=[(f"sensor ({K_QAOA})", "tab:orange", 140), ("sem sensor", "#ccc", 20), ("nó de bomba", "black", 20)])
+    em_pool = [n in POOL for n in NOS]
+    pontos = desenhar_rede(ax[1], [FREQ_QAOA[n] if n in POOL else np.nan for n in NOS],
+                           tamanho_no=[160 if p else 20 for p in em_pool], rotular=POOL, cmap="viridis_r", vmin=0, vmax=1,
+                           titulo=f"(b) Frequência nos {boas.shots.sum()} shots viáveis com k ≤ {K_QAOA + FOLGA_K_FREQUENCIA}")
+    plt.colorbar(pontos, ax=ax[1], shrink=0.6, label="fração dos shots em que o nó tem sensor")
+    plt.tight_layout(); salvar_figura("08_solucao_qaoa.png"); plt.show()
 
 # %% [markdown]
 # ### 6.6 Comparação com o acaso usando o mesmo orçamento (D30)
@@ -904,24 +977,85 @@ ORCAMENTO = pd.DataFrame(linhas)
 display(ORCAMENTO)
 
 # %% [markdown]
-# ## 7. Resumo
+# ## 7. Auditoria: o mínimo exato (D17, D32)
+#
+# Só agora, com o pool, a QUBO e o QAOA prontos, calculamos o **mínimo exato** de sensores. O problema da
+# seção 2 é uma programação linear inteira (minimizar Σx_i com Σ_i d_i,jk x_i ≥ τ para cada par e x binário),
+# que um solver exato (HiGHS, via `scipy.optimize.milp`) resolve em segundos para 88 variáveis. Pela regra de
+# circularidade (D17), esse gabarito **só avalia**: nenhuma etapa anterior o usou. Ele responde a duas
+# perguntas:
+#
+# 1. **Rede inteira (88 candidatos):** o guloso clássico achou o mínimo, ou só um limite superior?
+# 2. **Dentro do pool de 22:** a compressão para 22 qubits perdeu o ótimo? Esse é o melhor que o QAOA pode
+#    alcançar, porque ele só escolhe entre os nós do pool.
+#
+# O ótimo raramente é único: o solver devolve **uma** solução de tamanho mínimo, e outras configurações com o
+# mesmo número de sensores (como as do guloso e do QAOA) também são ótimas.
 
 # %%
+def minimo_exato(d, nos):
+    """Menor nº de sensores entre `nos` que separa todos os pares (programação linear inteira exata)."""
+    X = d.loc[list(nos)].values
+    t0 = time.time()
+    r = milp(c=np.ones(len(nos)), constraints=LinearConstraint(X.T, TAU, np.inf),
+             integrality=np.ones(len(nos)), bounds=Bounds(0, 1))
+    assert r.success, r.message
+    sol = sorted(n for n, v in zip(nos, r.x) if v > 0.5)
+    return sol, time.time() - t0
+
+SOLUCAO_EXATA, T_EXATO = minimo_exato(d_total, CANDIDATOS)
+SOLUCAO_EXATA_POOL, T_EXATO_POOL = minimo_exato(d_total, POOL)
+K_EXATO, K_EXATO_POOL = len(SOLUCAO_EXATA), len(SOLUCAO_EXATA_POOL)
+print(f"Mínimo exato, rede inteira ({len(CANDIDATOS)} candidatos): {K_EXATO} sensores ({T_EXATO:.1f} s) -> {SOLUCAO_EXATA}")
+print(f"Mínimo exato dentro do pool ({N} qubits): {K_EXATO_POOL} sensores ({T_EXATO_POOL:.1f} s) -> {SOLUCAO_EXATA_POOL}")
+print(f"Guloso ótimo? {K_CLASSICO == K_EXATO} | pool preserva o ótimo? {K_EXATO_POOL == K_EXATO} | "
+      f"QAOA atingiu o ótimo? {K_QAOA == K_EXATO}")
+assert violacao(d_total, SOLUCAO_EXATA) == 0 and violacao(d_total, SOLUCAO_EXATA_POOL) == 0
+
+fig, ax = plt.subplots(figsize=(10, 10))
+desenhar_rede(ax, ["tab:blue" if n in SOLUCAO_EXATA else ("black" if n in NOS_BOMBA else "#ccc") for n in NOS],
+              tamanho_no=[140 if n in SOLUCAO_EXATA else 20 for n in NOS], rotular=SOLUCAO_EXATA,
+              titulo=f"Solução clássica exata (programação inteira): {K_EXATO} sensores",
+              legenda=[(f"sensor ({K_EXATO})", "tab:blue", 140), ("sem sensor", "#ccc", 20), ("nó de bomba", "black", 20)])
+salvar_figura("09_solucao_exata.png"); plt.show()
+
+# %% [markdown]
+# ## 8. Resumo
+#
+# A tabela compara o **menor número de sensores** que cada método encontrou. As colunas dizem entre quantos
+# candidatos o método escolhe, o tempo de execução nesta máquina e quantas configurações ele examinou para
+# chegar à resposta (no QAOA e no sorteio, quantas medições tinham esse número de sensores e eram viáveis).
+
+# %%
+k_orc, V_orc = ORC_AVAL["sorteio uniforme, mesmo total"]
+viav_orc = V_orc <= 1e-9
+K_SORTEIO = int(k_orc[viav_orc].min()) if viav_orc.any() else None
+k_q, V_q = ORC_AVAL[f"QAOA, {len(AMOSTRAS)} execuções somadas"]
 RESUMO = pd.DataFrame([
-    {"etapa": "algoritmo clássico (guloso + busca local, 88 candidatos)", "sensores": K_CLASSICO,
-     "nós": SOLUCAO_CLASSICA},
-    {"etapa": f"QAOA, k livre ({N} qubits, P ∈ {[float(x) for x in PRECOS]})", "sensores": K_QAOA,
-     "nós": MELHOR_QAOA},
+    {"método": "guloso + busca local", "candidatos": len(CANDIDATOS), "sensores": K_CLASSICO,
+     "tempo (s)": round(T_GULOSO, 1), "observação": "heurística, sem garantia de ótimo", "nós": SOLUCAO_CLASSICA},
+    {"método": "exato (programação inteira), rede inteira", "candidatos": len(CANDIDATOS), "sensores": K_EXATO,
+     "tempo (s)": round(T_EXATO, 1), "observação": "ótimo global (auditoria, D17)", "nós": SOLUCAO_EXATA},
+    {"método": "exato (programação inteira), dentro do pool", "candidatos": N, "sensores": K_EXATO_POOL,
+     "tempo (s)": round(T_EXATO_POOL, 1), "observação": "melhor possível para o QAOA", "nós": SOLUCAO_EXATA_POOL},
+    {"método": f"QAOA, k livre (p ≤ {P_MAX}, {len(PRECOS)} preços P)", "candidatos": N, "sensores": K_QAOA,
+     "tempo (s)": round(T_QAOA), "observação": f"{int(((k_q == K_QAOA) & (V_q <= 1e-9)).sum()) if K_QAOA else 0} "
+                                                f"de {len(k_q)} shots viáveis com {K_QAOA} sensores", "nós": MELHOR_QAOA},
+    {"método": "sorteio uniforme, mesmo nº de configurações", "candidatos": N, "sensores": K_SORTEIO,
+     "tempo (s)": None, "observação": f"{int((viav_orc & (k_orc == K_SORTEIO)).sum()) if K_SORTEIO else 0} "
+                                      f"de {len(k_orc)} configurações viáveis com {K_SORTEIO} sensores", "nós": None},
 ])
-display(RESUMO)
+display(RESUMO.drop(columns="nós"))
 print(f"Vazamentos: {len(VAZAMENTOS)} | detectáveis com σ = {SIGMA_SENSOR} m: {len(DETECTAVEIS)} | "
-      f"pares: {d_total.shape[1]} | pool: {len(POOL_ESTATICO)} -> {len(POOL_COLETIVO)} -> {N} qubits")
+      f"pares: {d_total.shape[1]} | pool: {len(CANDIDATOS)} -> {len(POOL_ESTATICO)} -> {len(POOL_COLETIVO)} -> {N} qubits")
 if MELHOR_QAOA is not None:
     print(f"Solução do QAOA viável pela violação verdadeira: {violacao(d_total, MELHOR_QAOA) == 0}")
 
 with open(os.path.join(PASTA_SAIDA, "resultado_pipeline.pkl"), "wb") as f:
-    pickle.dump({"solucao_classica": SOLUCAO_CLASSICA, "pool_estatico": POOL_ESTATICO, "pool_coletivo": POOL_COLETIVO,
-                 "pool": POOL, "cortados": CORTADOS, "qubo": (C_Q, A_Q, B_Q, ALFA, BETA), "precos": PRECOS,
+    pickle.dump({"solucao_classica": SOLUCAO_CLASSICA, "solucao_exata": SOLUCAO_EXATA,
+                 "solucao_exata_pool": SOLUCAO_EXATA_POOL, "pool_estatico": POOL_ESTATICO, "pool_coletivo": POOL_COLETIVO,
+                 "obrigatorios": OBRIGATORIOS, "notas_individuais": NOTAS_INDIVIDUAIS, "insubst": INSUBST, "pool": POOL, "cortados": CORTADOS, "nota_g": NOTA_G,
+                 "tab_estatico": TAB_ESTATICO, "qubo": (C_Q, A_Q, B_Q, ALFA, BETA), "precos": PRECOS,
                  "amostras": AMOSTRAS, "tabela_qaoa": TAB_QAOA, "viaveis": VIAVEIS, "orcamento": ORCAMENTO,
-                 "resumo": RESUMO}, f)
+                 "freq_qaoa": FREQ_QAOA if MELHOR_QAOA is not None else None, "resumo": RESUMO}, f)
 print("Resultados e figuras em", PASTA_SAIDA)

@@ -1,19 +1,15 @@
-/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:180: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:187: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
   plt.tight_layout(); salvar_figura("01_linha_do_tempo.png"); plt.show()
-/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:231: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:266: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
   salvar_figura("02_mapa.png"); plt.show()
-/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:278: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:313: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
   plt.tight_layout(); salvar_figura("03_ciclo_diario.png"); plt.show()
-/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:335: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:370: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
   plt.tight_layout(); salvar_figura("04_matriz_A.png"); plt.show()
-/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:438: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:474: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
   plt.tight_layout(); salvar_figura("05_guloso.png"); plt.show()
-/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:610: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:661: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
   salvar_figura("06_pool.png"); plt.show()
-/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:842: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
-  plt.tight_layout(); salvar_figura("07_qaoa_medicoes.png"); plt.show()
-/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:879: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
-  salvar_figura("08_solucao.png"); plt.show()
 Colab: False | CSV: /home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/datasets/main_dataset.csv | INP: /home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/net3_inp/Net3.inp
 σ = 0.1 m | τ = 9.0 | MAX_QUBITS = 22 | preços P = [1.0, 2.0, 4.0, 8.0, 16.0]
 794972 linhas | 92 nós | 8641 horas (360 dias)
@@ -37,8 +33,33 @@ Concordância com o método da superposição: correlação mediana 0.927, míni
 σ = 0.1 m: 25 detectáveis | 88 candidatos a sensor | indetectáveis: {113: 'Pequeno', 247: 'Pequeno', 147: 'Pequeno', 123: 'Médio', 261: 'Pequeno', 161: 'Grande', 273: 'Pequeno', 237: 'Pequeno', 153: 'Pequeno', 103: 'Pequeno', 115: 'Pequeno', 167: 'Médio', 107: 'Pequeno', 601: 'Grande', 109: 'Pequeno', 269: 'Médio', 120: 'Médio', 60: 'Grande', 151: 'Pequeno', 119: 'Pequeno', 40: 'Médio', 255: 'Pequeno', 204: 'Pequeno', 203: 'Pequeno', 157: 'Médio'}
 26 cenários (25 vazamentos + nulo) -> 325 pares
 Com todos os 88 candidatos: 100% dos pares distinguíveis (o problema é viável). Pares que um sensor sozinho separa: 95%
-Guloso: 13 sensores -> após a busca local: 13 sensores (0.4 s)
+Guloso: 13 sensores -> após a busca local: 13 sensores (0.6 s)
 Solução clássica: [15, 111, 121, 127, 129, 131, 184, 195, 209, 215, 217, 243, 253] | viável: True
+Pares difíceis (quartil inferior): 82 de 325
+Top 10 pela nota (a), contribuição somada sobre os pares:
+       soma (a)  campeão (b)   nota
+15   106078.202            0  1.000
+243   87989.553            1  0.891
+50    83082.457            7  1.219
+255   80565.481           14  1.633
+253   80345.186           16  1.756
+251   78350.419            6  1.112
+247   77956.841            2  0.858
+249   77956.564            2  0.858
+241   77861.016            0  0.732
+239   77540.932            0  0.729
+Top 10 pela nota (b), vezes entre os 3 melhores separadores de um par difícil:
+      soma (a)  campeão (b)   nota
+253  80345.186           16  1.756
+255  80565.481           14  1.633
+127   2057.954           14  0.887
+193   3746.845           13  0.841
+129   2058.955           11  0.700
+231  75979.100           10  1.339
+195   3832.621           10  0.654
+229  75907.545            9  1.276
+259  19443.519            9  0.740
+257  12496.341            9  0.674
       R  tamanho  sensores dentro do pool
 0  1.00       25                       14
 1  1.10       25                       14
@@ -48,12 +69,57 @@ Solução clássica: [15, 111, 121, 127, 129, 131, 184, 195, 209, 215, 217, 243,
 5  2.50       48                       13
 6  3.00       85                       13
 Pool estático: R = 1.5 -> 32 nós (ainda acima de 22)
+Pool estático = prefixo do ranking individual:
+       soma (a)  campeão (b)   nota
+253   80345.186           16  1.756
+255   80565.481           14  1.633
+231   75979.100           10  1.339
+229   75907.545            9  1.276
+50    83082.457            7  1.219
+251   78350.419            6  1.112
+237   68935.789            7  1.085
+15   106078.202            0  1.000
+243   87989.553            1  0.891
+127    2057.954           14  0.887
+247   77956.841            2  0.858
+249   77956.564            2  0.858
+193    3746.845           13  0.841
+259   19443.519            9  0.740
+241   77861.016            0  0.732
+239   77540.932            0  0.729
+217   41566.010            5  0.700
+219   41566.010            5  0.700
+225   41566.010            5  0.700
+129    2058.955           11  0.700
+257   12496.341            9  0.674
+195    3832.621           10  0.654
+211   40254.209            3  0.563
+209   32360.881            4  0.550
+131    2058.955            8  0.512
+213   41310.699            2  0.510
+189    2129.735            7  0.451
+215   41498.063            1  0.449
+113    3988.640            6  0.406
+263    8902.188            5  0.390
+143   41624.808            0  0.388
+184    1974.502            6  0.387
       R  tamanho  sensores (melhor ordem)  fração das ordens
 0  1.00       27                       25                1.0
 1  1.10       28                       14                1.0
 2  1.25       29                       13                1.0
 Pool coletivo: 29 nós; saíram do estático: [189, 193, 195]
+                        15      143     217     219     225    215     231     243     249     247     251     239    241     253     229     255     209     213     211     50      237    259  \
+insubstituibilidade  12.841  12.817  11.107  11.107  11.107  11.04  10.946  10.861  10.828  10.827  10.816  10.811  10.81  10.794  10.772  10.769  10.745  10.727  10.666  10.643  10.585  9.057   
+
+                       257    263    184   113    131    129    127    195    193    189  
+insubstituibilidade  8.983  8.934  8.689  8.68  8.401  8.401  8.397  8.352  8.233  7.255  
 Obrigatórios: [113] | cortados: [229, 237, 239, 241, 243, 247, 251]
+Nota g dos nós livres (maior = mais redundante; os primeiros são cortados):
+     237   229    243    247    241    239    251    249    50    253  255    231    211   213    209    215    219   225   217     127     131     129     184     257     259     263     143  \
+g -1.694 -1.97 -2.051 -2.051 -2.088 -2.147 -2.239 -2.262 -2.568 -2.57 -2.6 -2.666 -3.165 -3.36 -3.779 -4.471 -4.964 -5.02 -5.23 -11.583 -11.584 -11.752 -13.699 -13.774 -14.332 -15.859 -32.535   
+
+      15   
+g -32.965  
 Pool final: 22 qubits -> [15, 50, 113, 127, 129, 131, 143, 184, 209, 211, 213, 215, 217, 219, 225, 231, 249, 253, 255, 257, 259, 263]
 Viável usando só o pool: True | diagnóstico guloso: 13 sensores em 100% das ordens (solução clássica na rede inteira: 13)
 QUBO: 22 variáveis, 231 termos de par | calibração α = 1.194, β = -2.69
@@ -64,17 +130,17 @@ Amostra de teste: Spearman 0.919 | precisão no top 5%: 11% (acaso: 5%) | viáve
 2   4.0                14.0                    0.07
 3   8.0                15.0                    0.27
 4  16.0                16.0                    0.33
-   P =  1.0, p = 1: ⟨H⟩ = -1.5778 (uniforme -0.0000) | k esperado 9.90 | 109 s
-   P =  1.0, p = 2: ⟨H⟩ = -2.0476 (uniforme -0.0000) | k esperado 8.93 | 273 s
-   P =  2.0, p = 1: ⟨H⟩ = -1.4277 (uniforme +0.0000) | k esperado 12.24 | 106 s
-   P =  2.0, p = 2: ⟨H⟩ = -1.7405 (uniforme +0.0000) | k esperado 13.02 | 267 s
-   P =  4.0, p = 1: ⟨H⟩ = -1.6089 (uniforme -0.0000) | k esperado 12.85 | 105 s
-   P =  4.0, p = 2: ⟨H⟩ = -1.9922 (uniforme -0.0000) | k esperado 14.27 | 266 s
-   P =  8.0, p = 1: ⟨H⟩ = -1.7413 (uniforme +0.0000) | k esperado 13.20 | 109 s
-   P =  8.0, p = 2: ⟨H⟩ = -2.1846 (uniforme +0.0000) | k esperado 14.91 | 265 s
-   P = 16.0, p = 1: ⟨H⟩ = -1.8209 (uniforme +0.0000) | k esperado 15.87 | 105 s
-   P = 16.0, p = 2: ⟨H⟩ = -2.0297 (uniforme +0.0000) | k esperado 15.11 | 326 s
-QAOA: 10 execuções em 23.6 min
+   P =  1.0, p = 1: ⟨H⟩ = -1.5778 (uniforme -0.0000) | k esperado 9.90 | 115 s
+   P =  1.0, p = 2: ⟨H⟩ = -2.0476 (uniforme -0.0000) | k esperado 8.93 | 298 s
+   P =  2.0, p = 1: ⟨H⟩ = -1.4277 (uniforme +0.0000) | k esperado 12.24 | 117 s
+   P =  2.0, p = 2: ⟨H⟩ = -1.7405 (uniforme +0.0000) | k esperado 13.02 | 289 s
+   P =  4.0, p = 1: ⟨H⟩ = -1.6089 (uniforme -0.0000) | k esperado 12.85 | 117 s
+   P =  4.0, p = 2: ⟨H⟩ = -1.9922 (uniforme -0.0000) | k esperado 14.27 | 294 s
+   P =  8.0, p = 1: ⟨H⟩ = -1.7413 (uniforme +0.0000) | k esperado 13.20 | 115 s
+   P =  8.0, p = 2: ⟨H⟩ = -2.1846 (uniforme +0.0000) | k esperado 14.91 | 287 s
+   P = 16.0, p = 1: ⟨H⟩ = -1.8209 (uniforme +0.0000) | k esperado 15.87 | 112 s
+   P = 16.0, p = 2: ⟨H⟩ = -2.0297 (uniforme +0.0000) | k esperado 15.11 | 290 s
+QAOA: 10 execuções em 24.6 min
            P  p  k mediano  shots viáveis  menor k viável  V mediana
 0        1.0  1       10.0              3              14       16.0
 1        1.0  2        9.0              2              14       22.4
@@ -86,46 +152,55 @@ QAOA: 10 execuções em 23.6 min
 7        8.0  2       15.0            507              14        1.1
 8       16.0  1       16.0            663              14        1.9
 9       16.0  2       15.0            455              14        1.9
-10  uniforme  0       11.0             33              13       20.0
+10  uniforme  0       11.0             33              13       20.0/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:894: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.tight_layout(); salvar_figura("07_qaoa_medicoes.png"); plt.show()
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:952: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.tight_layout(); salvar_figura("08_solucao_qaoa.png"); plt.show()
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/pipeline_Net3.py:1020: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  salvar_figura("09_solucao_exata.png"); plt.show()
+
 Configurações viáveis distintas medidas: 2329 | menor k viável: 13
-     k  ...      precos
-0   13  ...       [2.0]
-1   13  ...       [2.0]
-15  14  ...       [8.0]
-93  14  ...  [4.0, 8.0]
-2   14  ...       [8.0]
-3   14  ...       [4.0]
-4   14  ...       [8.0]
-5   14  ...       [8.0]
-6   14  ...       [2.0]
-7   14  ...       [2.0]
-8   14  ...       [2.0]
-9   14  ...       [8.0]
-10  14  ...       [8.0]
-11  14  ...       [8.0]
-12  14  ...       [4.0]
-13  14  ...       [2.0]
-14  14  ...       [2.0]
-16  14  ...       [4.0]
-17  14  ...       [4.0]
-18  14  ...       [4.0]
-
-[20 rows x 5 columns]
+     k                                                                    nós  shots  execucoes      precos
+0   13       (15, 113, 127, 129, 131, 143, 184, 211, 215, 225, 253, 255, 259)      1          1       [2.0]
+1   13       (15, 113, 127, 129, 131, 143, 209, 213, 219, 225, 249, 253, 263)      1          1       [2.0]
+15  14   (15, 50, 113, 127, 129, 131, 143, 184, 211, 219, 225, 253, 255, 257)      2          1       [8.0]
+93  14  (15, 113, 127, 129, 131, 184, 209, 213, 215, 219, 253, 255, 257, 259)      2          2  [4.0, 8.0]
+2   14   (15, 50, 113, 127, 129, 131, 143, 184, 209, 211, 215, 225, 255, 263)      1          1       [8.0]
+3   14   (15, 50, 113, 127, 129, 131, 143, 184, 209, 211, 217, 219, 249, 257)      1          1       [4.0]
+4   14   (15, 50, 113, 127, 129, 131, 143, 184, 209, 211, 219, 225, 249, 263)      1          1       [8.0]
+5   14   (15, 50, 113, 127, 129, 131, 143, 184, 209, 217, 225, 231, 253, 259)      1          1       [8.0]
+6   14   (15, 50, 113, 127, 129, 131, 143, 184, 209, 217, 225, 255, 257, 263)      1          1       [2.0]
+7   14   (15, 50, 113, 127, 129, 131, 143, 184, 211, 213, 215, 219, 253, 259)      1          1       [2.0]
+8   14   (15, 50, 113, 127, 129, 131, 143, 184, 211, 215, 217, 225, 255, 257)      1          1       [2.0]
+9   14   (15, 50, 113, 127, 129, 131, 143, 184, 211, 215, 217, 231, 249, 257)      1          1       [8.0]
+10  14   (15, 50, 113, 127, 129, 131, 143, 184, 211, 215, 217, 231, 249, 263)      1          1       [8.0]
+11  14   (15, 50, 113, 127, 129, 131, 143, 184, 211, 215, 217, 249, 255, 259)      1          1       [8.0]
+12  14   (15, 50, 113, 127, 129, 131, 143, 184, 211, 215, 217, 253, 259, 263)      1          1       [4.0]
+13  14   (15, 50, 113, 127, 129, 131, 143, 184, 211, 217, 219, 253, 257, 263)      1          1       [2.0]
+14  14   (15, 50, 113, 127, 129, 131, 143, 184, 211, 219, 225, 231, 249, 257)      1          1       [2.0]
+16  14   (15, 50, 113, 127, 129, 131, 143, 184, 213, 215, 225, 255, 257, 263)      1          1       [4.0]
+17  14   (15, 50, 113, 127, 129, 131, 143, 184, 213, 217, 219, 249, 253, 259)      1          1       [4.0]
+18  14   (15, 50, 113, 127, 129, 131, 143, 184, 213, 219, 225, 231, 253, 263)      1          1       [4.0]
 Nós presentes em todas as soluções com 13 sensores: [15, 113, 127, 129, 131, 143, 225, 253]
-                         amostra  ...  viáveis com k = 14
-0     QAOA, 10 execuções somadas  ...                 136
-1  sorteio uniforme, mesmo total  ...                  32
-
-[2 rows x 6 columns]
-                                                       etapa  ...                                                               nós
-0   algoritmo clássico (guloso + busca local, 88 candidatos)  ...  [15, 111, 121, 127, 129, 131, 184, 195, 209, 215, 217, 243, 253]
-1  QAOA, k livre (22 qubits, P ∈ [1.0, 2.0, 4.0, 8.0, 16.0])  ...  [15, 113, 127, 129, 131, 143, 184, 211, 215, 225, 253, 255, 259]
-
-[2 rows x 3 columns]
-Vazamentos: 50 | detectáveis com σ = 0.1 m: 25 | pares: 325 | pool: 32 -> 29 -> 22 qubits
+Frequência de cada nó em 138 shots viáveis com k ≤ 14:
+            113   129   127   131   143   15    263   257   217  259   225   184   209   255   219   50   253   215   249   211   231   213
+frequência  1.0  0.96  0.93  0.92  0.86  0.86  0.73  0.69  0.62  0.6  0.59  0.58  0.56  0.52  0.51  0.51  0.5  0.49  0.47  0.42  0.36  0.31
+                         amostra  shots  shots viáveis  menor k viável  viáveis com k = 13  viáveis com k = 14
+0     QAOA, 10 execuções somadas  20000           2404              13                   2                 136
+1  sorteio uniforme, mesmo total  20000            249              14                   0                  32
+Mínimo exato, rede inteira (88 candidatos): 13 sensores (1.1 s) -> [15, 50, 109, 127, 129, 131, 139, 143, 184, 209, 219, 225, 241]
+Mínimo exato dentro do pool (22 qubits): 13 sensores (0.0 s) -> [15, 50, 113, 127, 129, 131, 143, 184, 209, 219, 225, 249, 263]
+Guloso ótimo? True | pool preserva o ótimo? True | QAOA atingiu o ótimo? True
+                                        método  candidatos  sensores  tempo (s)                                         observação
+0                         guloso + busca local          88        13        0.6                  heurística, sem garantia de ótimo
+1    exato (programação inteira), rede inteira          88        13        1.1                      ótimo global (auditoria, D17)
+2  exato (programação inteira), dentro do pool          22        13        0.0                        melhor possível para o QAOA
+3            QAOA, k livre (p ≤ 2, 5 preços P)          22        13     1479.0           2 de 20000 shots viáveis com 13 sensores
+4  sorteio uniforme, mesmo nº de configurações          22        14        NaN  32 de 20000 configurações viáveis com 14 sensores
+Vazamentos: 50 | detectáveis com σ = 0.1 m: 25 | pares: 325 | pool: 88 -> 32 -> 29 -> 22 qubits
 Solução do QAOA viável pela violação verdadeira: True
 Resultados e figuras em /home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/saidas/pipeline
 
-real	24m25,416s
-user	254m19,431s
-sys	0m55,629s
+real	25m43,396s
+user	265m46,911s
+sys	1m12,676s

@@ -33,7 +33,7 @@ trabalho/
   saidas/pipeline/                      # figuras, resultado e log do notebook único da pipeline oficial (D31)
 ```
 
-**Notebook de entrega (D31):** `pipeline_Net3` roda a pipeline oficial inteira num só notebook, sem ler nenhum `.pkl`: dados → guloso clássico → pool sem circularidade (estático D25 → coletivo D27 → poda por regressão D29, 22 qubits) → QUBO com k livre (F2 + calibração) → QAOA Opção B com varredura de P (D30) → comparação com o acaso de mesmo orçamento. Baixa o CSV e o `Net3.inp` do GitHub se não os achar localmente e instala o Qiskit se faltar (Colab). `MODO_RAPIDO = True` roda só P ∈ {4, 8}. Grava em `saidas/pipeline/`. É o notebook que o avaliador roda; os notebooks 00–03 continuam como registro dos estudos.
+**Notebook de entrega (D31):** `pipeline_Net3` roda a pipeline oficial inteira num só notebook, sem ler nenhum `.pkl`: dados → guloso clássico → pool sem circularidade (estático D25 → coletivo D27 → poda por regressão D29, 22 qubits) → QUBO com k livre (F2 + calibração) → QAOA Opção B com varredura de P (D30) → comparação com o acaso de mesmo orçamento → auditoria pelo mínimo exato (programação inteira, D32) e tabela-resumo. Baixa o CSV e o `Net3.inp` do GitHub se não os achar localmente e instala o Qiskit se faltar (Colab). `MODO_RAPIDO = True` roda só P ∈ {4, 8}. Grava em `saidas/pipeline/`. É o notebook que o avaliador roda; os notebooks 00–03 continuam como registro dos estudos.
 
 Os notebooks 00–03 formam uma cadeia; cada um lê os `.pkl` do anterior em `saidas/`:
 

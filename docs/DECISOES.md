@@ -666,7 +666,7 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
   4. **QUBO com k livre** (D16, D18-B, D22): F2 com termos lineares ajustada numa amostra com k uniforme em 6–20, calibração V ≈ α·V̂ + β, validação numa amostra nova e a tabela do que cada P favorece.
   5. **QAOA da Opção B** (D23, D30): |+⟩^⊗22, mixer R_X, p ≤ 2, varredura P ∈ {1, 2, 4, 8, 16}, avaliação de cada shot pela V verdadeira, configurações viáveis e nós escolhidos, mapa da solução e comparação com o acaso de mesmo orçamento.
 - **Para o Colab**: instala `qiskit>=2,<3` e `qiskit-aer` se faltarem; baixa `main_dataset.csv` e `Net3.inp` do repositório público no GitHub se não os achar localmente; grava figuras e `resultado_pipeline.pkl` em `saidas/pipeline/`. `MODO_RAPIDO = True` roda só P ∈ {2, 4, 8} (≈ 60% do tempo).
-- **Ficaram de fora** (por pedido do grupo): Opção A, formulações F1/F3/F4, pool adaptativo (D20), campeões (D28), setorização, cenário σ = 0,04 m, auditoria exata e verificação QUBO = Ising.
+- **Ficaram de fora** (por pedido do grupo): Opção A, formulações F1/F3/F4, pool adaptativo (D20), campeões (D28), setorização, cenário σ = 0,04 m, auditoria exata e verificação QUBO = Ising. (A auditoria exata voltou depois, em D32, a pedido do grupo para o artigo.)
 - **Diferença em relação ao notebook 01**: o pool é idêntico ao de D29, mas a QUBO não. No 01, as amostras de ajuste vêm do mesmo gerador aleatório que antes sorteou as amostras da Opção A; aqui o gerador começa direto na Opção B. As duas QUBOs são estatisticamente equivalentes (Spearman 0,92 na amostra de teste; fração viável no topo 1%: 7% em P = 4, 27% em P = 8 e 33% em P = 16, contra 7%, 23% e 43% no 01), mas os ângulos e as medições mudam. Cada execução (P, p) agora tem sorteio próprio (`default_rng([SEMENTE, 100·P, p])`), então o modo rápido reproduz exatamente as execuções correspondentes da varredura completa.
 - **Resultado (σ = 0,10 m, QAOA em 22 min com 12 núcleos)**:
 
@@ -688,6 +688,18 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
 - **Leitura**: o QAOA chega ao mesmo número de sensores da solução clássica (13) e produz ≈ 10× mais configurações viáveis que o acaso com o mesmo orçamento; no mesmo k = 14, 136 contra 32. A vantagem em k = 13 é pequena e frágil: 2 shots, contra 10 com a QUBO do notebook 01, e o 13 apareceu em um só (P, p) aqui, contra cinco lá. A diferença vem só da amostra aleatória que ajusta a QUBO. Por isso o modo rápido inclui P = 2.
 - **Limitações**: o resultado em k = 13 depende da amostra da regressão (acima); o modo rápido foi definido depois de ver que P = 1 e 16 não acharam 13 em nenhuma das duas rodadas registradas, então serve só para encurtar a execução, e a resposta oficial é a da varredura completa; o tempo no Colab gratuito (2 núcleos) não foi medido.
 - **Status**: adotada como notebook de entrega.
+
+## D32 — Auditoria exata e figuras do artigo dentro da pipeline oficial
+
+- **Contexto**: os resultados do artigo passam a vir só da pipeline oficial (D31). O artigo precisa mostrar a solução clássica **exata** na rede, a solução do QAOA na rede (a melhor medida e a preferência entre as boas medições), uma tabela com o menor número de sensores de cada método e as tabelas intermediárias da construção do pool. D31 tinha deixado a auditoria exata de fora.
+- **Decisão**:
+  1. **Seção 7 da pipeline, "Auditoria: o mínimo exato"**: o problema de D20 é uma programação linear inteira (min Σx_i com Σ_i d_i,jk x_i ≥ τ por par), resolvida com `scipy.optimize.milp` (HiGHS) na rede inteira (88 candidatos) e dentro do pool de 22. Ela roda **depois** do QAOA e nada antes a usa (D17). Responde: o guloso achou o ótimo? o pool preservou o ótimo? o QAOA chegou nele?
+  2. **Tabela-resumo (seção 8)**: método, candidatos, menor nº de sensores, tempo e quantas configurações atingiram esse mínimo (guloso, exato na rede, exato no pool, QAOA, sorteio uniforme de mesmo orçamento).
+  3. **Figuras novas**: `09_solucao_exata.png` (solução da programação inteira) e `08_solucao_qaoa.png` com dois painéis: (a) a configuração viável de menos sensores medida (em empate, a mais medida) e (b) a frequência de cada nó do pool nos shots viáveis com k ≤ k_min + `FOLGA_K_FREQUENCIA` (= 1). O painel (b) não depende de uma única medição. Os mapas ganharam legenda e as figuras passam a ser gravadas com `DPI_FIGURAS` = 200.
+  4. **Tabelas intermediárias do pool**: a pipeline mostra as duas notas do ranking individual (soma e campeão, top 10 de cada), os 32 do pool estático, a insubstituibilidade dos 29 do pool coletivo e a nota g da poda. O artigo traz essas tabelas escritas diretamente no `.tex`.
+- **Por quê**: sem o mínimo exato, "13 sensores" é só um limite superior do guloso; com ele, a tabela do artigo diz se cada método chegou ao ótimo. A frequência por nó mostra a preferência do QAOA de forma mais robusta que uma configuração medida 1 vez.
+- **Resultado (σ = 0,10 m)**: mínimo exato = 13 na rede inteira (≈ 1 s) e 13 dentro do pool; o guloso é ótimo nesta instância, o pool preserva o ótimo e o QAOA o alcança (2 de 20 000 shots). Uma solução exata: (15, 50, 109, 127, 129, 131, 139, 143, 184, 209, 219, 225, 241). Guloso, exato e QAOA compartilham 15, 127, 129, 131 e 184. Os nós mais frequentes nas boas medições do QAOA (113 em 100%; 129, 127, 131, 143, 15 em 86–96%) são o obrigatório e os de g mais negativo na poda (D29).
+- **Status**: adotada.
 
 ---
 
