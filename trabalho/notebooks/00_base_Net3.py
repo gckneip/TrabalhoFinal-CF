@@ -96,6 +96,10 @@ RS_POOL_ESTATICO = [1.0, 1.1, 1.25, 1.5, 2.0, 2.5, 3.0]  # D25: folgas testadas 
 N_PERMUTACOES_SHAPLEY = 50000   # D27: ordens aleatórias no Shapley Monte Carlo (2000 não convergiu)
 N_ORDENS_DIAGNOSTICO = 150      # D27: ordens das linhas testadas no diagnóstico guloso (ele depende da ordem)
 TOL_EMPATE = 1e-9               # D28: notas de um par que diferem menos que isso (relativo) contam como empate
+N_AMOSTRA_PODA = 30000          # D29: configurações aleatórias para a regressão da poda (3000 deixava o corte instável)
+K_FAIXA_PODA = (6, 20)          # D29: nº de sensores de cada configuração sorteada (mesma faixa da Opção B no notebook 01)
+POTENCIA_PESO_F2 = 4            # D16/D29: peso (1 − V/V_max)^4 da regressão F2
+N_SEMENTES_PODA = 5             # D29: sementes testadas só para medir a estabilidade do corte (a oficial é SEMENTE)
 SEMENTE = 42
 
 print("Executando no Colab:", EM_COLAB)
@@ -1067,6 +1071,113 @@ print("Em comum com o pool coletivo:", len(set(POOL_CAMPEOES) & set(POOL_COLETIV
 # σ = 0,04 m ficam no notebook `00b_comparacao_pools_sensor_Net3`, separadas da construção (D17).
 
 # %% [markdown]
+# ## 11.4 Poda por regressão: do pool coletivo para `MAX_QUBITS` nós (D29)
+#
+# O pool coletivo da seção 11.2 (29 nós com σ = 0,10 m) não tem circularidade, mas não cabe em
+# `MAX_QUBITS`. Aqui ele é **podado**: alguns nós são descartados, sem fundir nem transformar nenhum.
+# A pergunta é quais descartar sem perder a melhor solução que o pool contém.
+#
+# **Ideia.** A regressão F2 (a mesma do notebook 01, D16) aproxima a violação por uma fórmula quadrática
+#
+# $$\hat V(x) = c + \sum_i a_i x_i + \sum_{i<j} b_{ij}\, x_i x_j .$$
+#
+# - `a_i` diz quanto a violação cai quando o nó i recebe sensor (mais negativo = mais útil).
+# - `b_ij > 0` diz que i e j juntos ajudam **menos** que a soma dos dois separados: fazem o mesmo trabalho
+#   (redundância).
+#
+# A nota de cada nó é o **efeito marginal** numa configuração típica, em que cada outro nó tem
+# chance p de estar ligado (p = fração média de sensores ligados na amostra):
+#
+# $$g_i = a_i + p \sum_{j} b_{ij}.$$
+#
+# Um nó com g muito negativo é útil e insubstituível. Um nó com g perto de zero (ou positivo) é útil, mas
+# os outros nós do pool já fazem o trabalho dele.
+#
+# **Passos** (parâmetros fixados antes de rodar, na célula de configuração):
+# 1. Separar os nós **obrigatórios** do pool (seção 11.3): sem eles algum par não se separa, então nunca
+#    são cortados. Eles também ficam fora da regressão.
+# 2. Sortear `N_AMOSTRA_PODA` configurações aleatórias dos nós livres, cada uma com k sorteado em
+#    `K_FAIXA_PODA`, e calcular a V verdadeira de cada uma.
+# 3. Ajustar a F2 (mínimos quadrados com peso (1 − V/V_max)^`POTENCIA_PESO_F2`) com termos lineares e
+#    de par.
+# 4. Calcular g e cortar os `len(pool) − MAX_QUBITS` nós livres de **maior** g. O tamanho do corte vem só
+#    do limite de qubits, não do resultado. Os obrigatórios continuam no pool como qubits comuns.
+#
+# **Circularidade (D17).** A amostra é aleatória, a regressão é ajustada uma vez e não monta nenhuma
+# solução (ao contrário do pool adaptativo, que escolhe cada nó olhando os já escolhidos). O gabarito e o
+# mínimo exato não entram aqui; a auditoria fica separada. O diagnóstico abaixo usa só o guloso, como nas
+# seções anteriores. Ressalva herdada de D27: o pool de partida foi escolhido por uma regra que usa a
+# linha de base como alvo.
+#
+# **O que não fazer com g.** A nota mede utilidade **média** em configurações aleatórias. Ela serve para
+# apontar nós redundantes (descartáveis), não para garantir que um nó está na solução ótima: fixar em 1 os
+# nós de g mais negativo foi testado e perde a solução de 13 (D29).
+
+# %%
+def nota_marginal_F2(d, nos, n_amostra, k_faixa, potencia, semente):
+    """Ajusta a F2 em configurações aleatórias de `nos` e devolve g_i = a_i + p Σ_j b_ij (Series)."""
+    rng = np.random.default_rng(semente)
+    n, M = len(nos), d.loc[list(nos)].values
+    k_min, k_max = k_faixa[0], min(k_faixa[1], n)
+    X = np.zeros((n_amostra, n))
+    for linha, k in enumerate(rng.integers(k_min, k_max + 1, size=n_amostra)):
+        X[linha, rng.choice(n, k, replace=False)] = 1
+    v = np.maximum(0.0, TAU - X @ M).sum(axis=1)                 # V verdadeira de cada configuração
+    raiz_w = np.sqrt(np.maximum(1.0 - v / v.max(), 1e-3) ** potencia)
+    iu, ju = np.triu_indices(n, k=1)
+    F = np.hstack([np.ones((n_amostra, 1)), X, X[:, iu] * X[:, ju]])   # colunas: 1, x_i, x_i x_j
+    coef, *_ = np.linalg.lstsq(F * raiz_w[:, None], v * raiz_w, rcond=None)
+    a = coef[1:n + 1]
+    Bm = np.zeros((n, n))
+    Bm[iu, ju] = Bm[ju, iu] = coef[n + 1:]
+    return pd.Series(a + X.mean() * Bm.sum(axis=1), index=list(nos))
+
+def podar_por_regressao(d, pool, tamanho_alvo, semente):
+    """Corta do pool os nós livres de maior g até sobrarem `tamanho_alvo`. Devolve (pool podado, cortados, g)."""
+    obr = obrigatorios(d, pool)
+    livres = [n for n in pool if n not in obr]
+    corte = len(pool) - tamanho_alvo
+    g = nota_marginal_F2(d, livres, N_AMOSTRA_PODA, K_FAIXA_PODA, POTENCIA_PESO_F2, semente)
+    cortados = g.sort_values(ascending=False, kind="stable").index[:corte].tolist()
+    return [n for n in pool if n not in cortados], sorted(cortados), g
+
+OBRIGATORIOS_COLETIVO = obrigatorios(d_total, POOL_COLETIVO)
+if len(POOL_COLETIVO) <= MAX_QUBITS:
+    POOL_PODADO, CORTADOS_PODA, NOTA_PODA = list(POOL_COLETIVO), [], None
+    TAB_PODA = pd.DataFrame()
+    print(f"Pool coletivo já cabe em MAX_QUBITS ({len(POOL_COLETIVO)} nós): nada a podar.")
+else:
+    print(f"Pool coletivo: {len(POOL_COLETIVO)} nós, obrigatórios {OBRIGATORIOS_COLETIVO}; "
+          f"cortar {len(POOL_COLETIVO) - MAX_QUBITS} para chegar a {MAX_QUBITS}.")
+    linhas_poda, resultados_poda = [], {}
+    for s in range(SEMENTE, SEMENTE + N_SEMENTES_PODA):
+        t0 = time.time()
+        podado, cortados, g = podar_por_regressao(d_total, POOL_COLETIVO, MAX_QUBITS, s)
+        resultados_poda[s] = (podado, cortados, g)
+        viavel = pares_faltando(d_total, podado) == 0
+        menor, frac = diagnostico_ordens(d_total, podado, N_ORDENS_DIAGNOSTICO, SEMENTE) if viavel else (None, None)
+        linhas_poda.append({"semente": s, "oficial": s == SEMENTE, "cortados": cortados, "viável": viavel,
+                            "sensores (melhor ordem)": menor,
+                            "fração de ordens": None if frac is None else round(frac, 2),
+                            "tempo (s)": round(time.time() - t0, 1)})
+    TAB_PODA = pd.DataFrame(linhas_poda)
+    display(TAB_PODA)
+    POOL_PODADO, CORTADOS_PODA, NOTA_PODA = resultados_poda[SEMENTE]
+    freq = pd.Series([n for _, c, _ in resultados_poda.values() for n in c]).value_counts()
+    print("Quantas sementes cortaram cada nó:", freq.to_dict())
+    print(f"Pool podado (semente oficial {SEMENTE}): {len(POOL_PODADO)} nós -> {sorted(POOL_PODADO)}")
+    print("Notas g (semente oficial), do mais útil ao menos útil:")
+    print(NOTA_PODA.sort_values().round(2).to_dict())
+
+# %% [markdown]
+# **Leitura (D29).** Com σ = 0,10 m, a poda corta 7 dos 28 nós livres do pool coletivo, todos do
+# aglomerado do sudeste, onde vários nós "veem" os mesmos vazamentos: 229, 237, 239, 241 e 243 saem nas 5
+# sementes; os outros 2 cortes saem de 247, 249 e 251, que têm notas quase empatadas (≈ −2,2) e trocam de
+# lugar conforme a semente. O pool podado tem exatamente `MAX_QUBITS` nós, contando o obrigatório 113 como
+# qubit comum, e o diagnóstico guloso acha 13 sensores em todas as ordens, nas 5 sementes. A auditoria
+# com o mínimo exato e a comparação com cortes aleatórios estão em D29, separadas da construção (D17).
+
+# %% [markdown]
 # ## 12. E a setorização? (D12, D20)
 #
 # Com o objetivo "mínimo de sensores", avaliamos se resolver cada setor separadamente e unir as
@@ -1133,6 +1244,7 @@ saida = {
     "shapley_pool_estatico": SHAPLEY, "insubstituibilidade_pool_estatico": INSUBST,
     "tabela_pool_coletivo": TAB_COLETIVO, "pool_coletivo": POOL_COLETIVO,
     "tabela_campeoes": TAB_CAMPEOES, "campeoes": CAMPEOES, "pool_campeoes": POOL_CAMPEOES,
+    "pool_podado": POOL_PODADO, "cortados_poda": CORTADOS_PODA, "nota_poda": NOTA_PODA, "tabela_poda": TAB_PODA,
     "baseline_rede": BASELINE_REDE, "baseline_trajetoria": traj_guloso, "diagnostico_pool": diag_pool,
     "setor3": SETOR3, "setor2": SETOR2, "tabela_setores": TAB_SETORES,
     "coord": COORD, "ligacoes": LIGACOES,

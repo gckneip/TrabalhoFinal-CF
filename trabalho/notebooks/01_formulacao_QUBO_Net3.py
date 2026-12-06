@@ -9,6 +9,11 @@
 # (22 candidatos × 325 pares de cenários). No cenário de sensor "melhor" (D26), `saidas_melhor/` e 528 pares.
 # A faixa de k estudada é centrada no guloso do notebook 00 (`K_BASE`: 13 no principal, 16 no "melhor").
 #
+# **Fonte do pool (D25, D29).** `FONTE_POOL` escolhe o pool de 22 qubits: "adaptativo" (padrão, D20) ou
+# "podado" (pool coletivo de D27 podado pela regressão F2, sem circularidade, D29). Fontes diferentes da
+# padrão gravam em `saidas/pool_<fonte>/`. Os textos de leitura abaixo descrevem o pool adaptativo; os
+# números do pool podado estão em D29 e nos logs de `saidas/pool_podado/`.
+#
 # ## Revisão do problema
 #
 # $$\min_x \sum_i x_i \quad\text{s.a.}\quad D_{p}(x) = \sum_i d_{i,p}\, x_i \ge \tau \;\;\forall p$$
@@ -69,6 +74,15 @@ if CENARIO_SENSOR not in CENARIOS_SENSOR:
     raise ValueError(f"CENARIO_SENSOR desconhecido: {CENARIO_SENSOR!r}")
 PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas" if CENARIO_SENSOR == "bom" else f"saidas_{CENARIO_SENSOR}")
 PASTA_FIGURAS = os.path.join(PASTA_SAIDAS, "figuras")
+# ---------------- Fonte do pool (ver DECISOES.md, D25 e D29) ----------------
+# "adaptativo" (padrão): pool de 22 de D20, saídas em PASTA_SAIDAS (comportamento original).
+# Outras fontes ("estatico", "podado") gravam qubos.pkl, os resultados do QAOA e as figuras numa subpasta
+# pool_<fonte>/, para não sobrescrever os resultados do pool adaptativo. Os notebooks 01–03 precisam usar a
+# mesma fonte; pode ser trocada aqui ou pela variável de ambiente FONTE_POOL.
+FONTE_POOL = os.environ.get("FONTE_POOL", "adaptativo")
+PASTA_POOL = PASTA_SAIDAS if FONTE_POOL == "adaptativo" else os.path.join(PASTA_SAIDAS, f"pool_{FONTE_POOL}")
+PASTA_FIGURAS = os.path.join(PASTA_POOL, "figuras")
+os.makedirs(PASTA_FIGURAS, exist_ok=True)
 
 with open(os.path.join(PASTA_SAIDAS, "base_net3.pkl"), "rb") as f:
     BASE = pickle.load(f)
@@ -84,11 +98,17 @@ print(f"Cenário de sensor: {CENARIO_SENSOR} (σ = {BASE['parametros']['SIGMA_SE
 #   algoritmo da resposta final (circularidade fraca, D23 item 5).
 # "estatico": pool sem etapa adaptativa (D24/D25) — maior que MAX_QUBITS, exige mais memória/tempo de
 #   simulação (ver DECISOES.md); só mude para "estatico" com recursos para simular esse nº de qubits.
-FONTE_POOL = "adaptativo"
+# "podado": pool coletivo (D27) podado para MAX_QUBITS nós pela regressão F2 (D29), sem circularidade.
+# A variável FONTE_POOL é definida na configuração de pastas, acima.
 if FONTE_POOL == "adaptativo":
     POOL, d_pool_df = list(BASE["pool"]), BASE["d_pool"]
 elif FONTE_POOL == "estatico":
     POOL, d_pool_df = list(BASE["pool_estatico"]), BASE["d_pool_estatico"]
+elif FONTE_POOL == "podado":
+    if "pool_podado" not in BASE:
+        raise KeyError("base_net3.pkl sem 'pool_podado': rode o notebook 00 atual (seção 11.4, D29)")
+    POOL = list(BASE["pool_podado"])
+    d_pool_df = BASE["d_total"].loc[POOL]
 else:
     raise ValueError(f"FONTE_POOL desconhecida: {FONTE_POOL!r}")
 M = d_pool_df.values.astype(np.float64)        # (qubits × pares; 325 no cenário "bom")
@@ -396,10 +416,10 @@ print(f"λ (k={k_ver}) = {lam:.3f} | erro máximo QUBO × Ising × direta: {erro
 # ## 8. Salvar as QUBOs para os notebooks do QAOA
 
 # %%
-with open(os.path.join(PASTA_SAIDAS, "qubos.pkl"), "wb") as f:
+with open(os.path.join(PASTA_POOL, "qubos.pkl"), "wb") as f:
     pickle.dump({"pool": POOL, "M": M, "tau": TAU,
                  "opcao_A": QUBOS_A, "opcao_B": QUBOS_B, "calibracao_B": CALIBRACAO_B,
                  "tab_A": TAB_A, "tab_B": TAB_B, "tab_B_P": TAB_B_P,
-                 "parametros": {"K_TESTE": K_TESTE, "TAM_AMOSTRA": TAM_AMOSTRA, "TAM_TESTE": TAM_TESTE,
+                 "parametros": {"FONTE_POOL": FONTE_POOL, "K_TESTE": K_TESTE, "TAM_AMOSTRA": TAM_AMOSTRA, "TAM_TESTE": TAM_TESTE,
                                 "K_FAIXA_B": K_FAIXA_B, "P_PRECOS": P_PRECOS}}, f)
-print("Salvo em saidas/qubos.pkl")
+print(f"Salvo em {os.path.join(PASTA_POOL, 'qubos.pkl')}")

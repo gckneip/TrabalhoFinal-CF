@@ -11,7 +11,7 @@ O ponto de partida é o exemplo do professor para a rede Net1 (`exemplo/Copy_of_
 ## Documentos principais (ler antes de mudar a metodologia)
 
 - [docs/PLANO_Net3.md](docs/PLANO_Net3.md) — o plano original. Seção 1 dissecando o exemplo Net1 e listando os erros dele que não devem ser repetidos; seção 2 com o diagnóstico do Net3 (ciclo diário, vazamentos sobrepostos, nós ruidosos de bomba, degenerescência do maximin); seção 3 com as etapas planejadas. Partes do plano foram superadas por decisões posteriores: quando houver conflito, vale o `DECISOES.md`.
-- [docs/DECISOES.md](docs/DECISOES.md) — registro de **todas** as decisões metodológicas, numeradas D01…D28 (contexto, decisão, porquê, alternativas, evidência, status). É a fonte de verdade e a base da seção de Metodologia do artigo. O código e o markdown dos notebooks citam esses códigos (`# D09: ...`). Ao final há "Decisões ainda pendentes".
+- [docs/DECISOES.md](docs/DECISOES.md) — registro de **todas** as decisões metodológicas, numeradas D01…D29 (contexto, decisão, porquê, alternativas, evidência, status). É a fonte de verdade e a base da seção de Metodologia do artigo. O código e o markdown dos notebooks citam esses códigos (`# D09: ...`). Ao final há "Decisões ainda pendentes".
 - [docs/RELATORIO_GRUPO_Net3.md](docs/RELATORIO_GRUPO_Net3.md) — relatório de acompanhamento para o grupo, em linguagem acessível, com os resultados até as rodadas de 22 qubits. Útil para saber rapidamente o estado atual e os números já obtidos.
 - [docs/DescricaoTrabalho.pdf](docs/DescricaoTrabalho.pdf) — descrição do trabalho.
 - [docs/Planejamento.md](docs/Planejamento.md), [docs/Estudo.md](docs/Estudo.md) — planejamento e notas de estudo do grupo.
@@ -29,21 +29,23 @@ trabalho/
   notebooks/                            # fonte = .py no formato "percent" (# %% / # %% [markdown])
   saidas/                               # .pkl intermediários + figuras/ (cenário de sensor principal, σ = 0,10 m)
   saidas_melhor/                        # mesma cadeia no cenário de sensor "melhor" (σ = 0,04 m, D26) + logs de execução
+  saidas/pool_podado/                   # notebooks 01–03 no pool podado por regressão (D29, FONTE_POOL=podado) + logs
 ```
 
 Os notebooks formam uma cadeia; cada um lê os `.pkl` do anterior em `saidas/`:
 
 | notebook | papel | lê | grava |
 |---|---|---|---|
-| `00_base_Net3` | dados → referência sem ciclo diário → matriz de sensibilidade A → detectáveis/distinguíveis → guloso clássico (baseline, 13 sensores) → pool de 22 candidatos (= qubits) | CSV, INP | `base_net3.pkl` |
+| `00_base_Net3` | dados → referência sem ciclo diário → matriz de sensibilidade A → detectáveis/distinguíveis → guloso clássico (baseline, 13 sensores) → pool de 22 candidatos (= qubits); pools sem circularidade (D25, D27, D28) e poda por regressão do pool coletivo para 22 nós (D29) | CSV, INP | `base_net3.pkl` |
 | `00b_comparacao_pools_sensor_Net3` | compara os critérios de pool (adaptativo D20, estático D25, coletivo D27, campeões D28) nos cenários σ = 0,10 e 0,04 m (D26) e audita o mínimo exato em cada pool (D17) | `saidas/` e `saidas_melhor/base_net3.pkl` | `comparacao_pools_sensor.pkl` |
-| `01_formulacao_QUBO_Net3` | compara formulações QUBO (F1–F4); adota F2 (regressão quadrática ponderada em amostra aleatória, k fixo) + penalidade λ(Σx−k)² | `base_net3.pkl` | `qubos.pkl`, `formulacoes_qubo.*` |
+| `01_formulacao_QUBO_Net3` | compara formulações QUBO (F1–F4); adota F2 (regressão quadrática ponderada em amostra aleatória, k fixo) + penalidade λ(Σx−k)²; `FONTE_POOL` escolhe o pool (adaptativo, estático ou podado) | `base_net3.pkl` | `qubos.pkl`, `formulacoes_qubo.*` |
 | `02_QAOA_opcao_A_Net3` | Opção A: k fixo, estado de Dicke + mixer XY, varre k | `qubos.pkl`, `base_net3.pkl` | `qaoa_opcao_A.pkl` |
-| `03_QAOA_opcao_B_Net3` | Opção B: k livre, preço por sensor | `qubos.pkl`, `base_net3.pkl` | `qaoa_opcao_B.pkl` |
+| `03_QAOA_opcao_B_Net3` | Opção B: k livre, preço por sensor; grava as amostras e as configurações viáveis medidas (nós escolhidos) | `qubos.pkl`, `base_net3.pkl` | `qaoa_opcao_B.pkl` |
 | `04_deteccao_exata_Net3` (planejado, ainda não está no repositório) | volta ao enunciado literal (só detecção): Hamiltoniano exato, instâncias de 8 e 19 qubits, QAOA / VQE-CVaR / LR-QAOA | `base_net3.pkl` | `deteccao_exata.pkl` |
 
 Conceitos que atravessam vários arquivos:
 - **Cenários de sensor (D26)**: `CENARIO_SENSOR` ("bom" = σ 0,10 m → `saidas/`; "melhor" = σ 0,04 m → `saidas_melhor/`) fica na célula de configuração de cada notebook e aceita a variável de ambiente de mesmo nome. Os notebooks 00–03 têm de rodar no mesmo cenário (01–03 conferem). Os números abaixo (25 vazamentos, 325 pares, 13 sensores) são do cenário principal; no "melhor" são 32, 528 e 16. Não fixar k = 13 no código: as faixas de k derivam de `K_BASE = len(BASE["baseline_rede"])`.
+- **Fonte do pool (D25, D29)**: `FONTE_POOL` ("adaptativo" padrão, "estatico", "podado") fica na configuração dos notebooks 01–03 e aceita a variável de ambiente de mesmo nome. Fonte diferente da padrão grava `qubos.pkl`, `qaoa_opcao_*.pkl` e figuras em `saidas/pool_<fonte>/`; 02/03 conferem que `qubos.pkl` é da mesma fonte. O pool podado (D29) é o único de 22 nós sem circularidade.
 - **Cenário nulo**: os 25 vazamentos detectáveis + "sem vazamento" geram 325 pares; detectar = distinguir j do nulo, então uma única matriz `d` (22 × 325) cobre detecção e distinção.
 - **Violação** `V(x) = Σ_p max(0, τ − D_p(x))`, τ = 9 (3σ, σ = 0,1 m). Viável ⟺ V = 0. O QUBO usa uma aproximação `V̂`; qualquer resposta do QAOA tem que ser **auditada com a V verdadeira**.
 - **Circularidade (D17)**: o gabarito por força bruta não pode ser usado para construir o problema (pool, regressão, parâmetros). Só aparece na auditoria, separada, no fim.
@@ -63,6 +65,12 @@ No cenário de sensor "melhor" (D26), rodar 00 → 01 → 02 → 03 com a variá
 
 ```bash
 cd trabalho/notebooks && CENARIO_SENSOR=melhor ../../.venv/bin/python 00_base_Net3.py
+```
+
+Rodar 01 → 03 no pool podado por regressão (D29) sem sobrescrever o pool adaptativo (saídas em `saidas/pool_podado/`; 02 ≈ 24 min, 03 ≈ 15 min):
+
+```bash
+cd trabalho/notebooks && for nb in 01_formulacao_QUBO_Net3 02_QAOA_opcao_A_Net3 03_QAOA_opcao_B_Net3; do FONTE_POOL=podado ../../.venv/bin/python $nb.py; done
 ```
 
 Criar o `.venv` (não versionado), se não existir:

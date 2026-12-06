@@ -29,12 +29,15 @@ import os, sys, pickle
 
 import numpy as np
 import pandas as pd
+import matplotlib
+import matplotlib.pyplot as plt
 from scipy.optimize import milp, LinearConstraint, Bounds
 
 try:
     from IPython.display import display
 except ImportError:          # execução fora do Jupyter
     display = print
+    matplotlib.use("Agg")
 
 EM_COLAB = "google.colab" in sys.modules
 if EM_COLAB:
@@ -144,7 +147,71 @@ TAB_AUDITORIA = pd.DataFrame(linhas)
 display(TAB_AUDITORIA)
 
 # %% [markdown]
-# ## 4. Leitura
+# ## 4. Onde ficam os melhores sensores no mapa (auditoria, D17)
+#
+# Um mapa por solução: em cada cenário, à esquerda a solução do guloso clássico (linha de base do
+# notebook 00) e à direita uma solução ótima exata (seção 3). Os nós 217, 219 e 225 se comportam igual
+# em todos os pares, então trocar um pelo outro dá uma solução equivalente. A solução ótima **não é única**: outras combinações com o mesmo número de
+# sensores existem, e o solver devolve só uma. Esta figura é só para leitura; nada a usa para construir o
+# problema.
+
+# %%
+def desenhar_solucao(ax, B, sensores, cor, titulo):
+    """Mapa da rede com os sensores de uma solução destacados e numerados."""
+    coord = B["coord"]
+    for a, b, tipo in B["ligacoes"]:
+        (x1, y1), (x2, y2) = coord[a], coord[b]
+        ax.plot([x1, x2], [y1, y2], color="k" if tipo == "bomba" else "#bbb",
+                lw=2.5 if tipo == "bomba" else 1, zorder=1)
+    for n in ["River", "Lake", "1", "2", "3"]:
+        ax.scatter(*coord[n], s=140, marker="s", c="navy", zorder=4)
+        ax.annotate(("Tanque " + n) if n.isdigit() else n, coord[n], xytext=(6, -12),
+                    textcoords="offset points", fontsize=9, weight="bold", color="navy")
+    nos = [n for n in coord if n.isdigit() and n not in {"1", "2", "3"}]
+    ax.scatter([coord[n][0] for n in nos], [coord[n][1] for n in nos], s=18, c="#ddd",
+               edgecolors="#888", linewidths=0.4, zorder=2)
+    P = np.array([coord[str(n)] for n in sensores], dtype=float)
+    ax.scatter(P[:, 0], P[:, 1], s=180, c=cor, edgecolors="k", linewidths=0.8, zorder=5,
+               label=f"{len(sensores)} sensores")
+    escala = np.ptp(np.array([coord[n] for n in nos], dtype=float), axis=0).max()
+    # Rótulos: para cada sensor, testa posições em volta dele e fica com a mais longe dos outros sensores e
+    # dos rótulos já colocados (evita números sobrepostos nos grupos de sensores próximos).
+    angulos = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+    colocados = []
+    for k in np.argsort([np.sort(np.linalg.norm(P - q, axis=1))[1] if len(P) > 1 else 1 for q in P]):   # mais apertados primeiro
+        x, y = P[k]
+        melhor, melhor_folga = None, -1
+        for raio in (0.035, 0.06, 0.09):
+            for a in angulos:
+                c = np.array([x, y]) + raio * escala * np.array([np.cos(a), np.sin(a)])
+                obst = np.vstack([P] + ([np.array(colocados)] if colocados else []))
+                folga = np.linalg.norm(obst - c, axis=1).min()
+                if folga > melhor_folga + 1e-9:
+                    melhor, melhor_folga = c, folga
+            if melhor_folga > 0.03 * escala:
+                break
+        colocados.append(melhor)
+        ax.annotate(str(sensores[k]), (x, y), xytext=tuple(melhor), textcoords="data", fontsize=10,
+                    weight="bold", ha="center", va="center", zorder=6,
+                    arrowprops=dict(arrowstyle="-", lw=0.6, color="#444", shrinkA=0, shrinkB=6))
+    ax.legend(loc="lower left", fontsize=10)
+    ax.set_aspect("equal"); ax.axis("off"); ax.set_title(titulo + "\nsensores: " + ", ".join(map(str, sensores)), fontsize=13)
+
+fig, axs = plt.subplots(2, 2, figsize=(20, 20))
+for linha_ax, (cenario, B) in zip(axs, BASES.items()):
+    otimo = TAB_AUDITORIA[(TAB_AUDITORIA["cenário"] == cenario)
+                          & (TAB_AUDITORIA["pool"] == "rede inteira (ótimo global)")].iloc[0]["uma solução"]
+    sigma = B["parametros"]["SIGMA_SENSOR"]
+    desenhar_solucao(linha_ax[0], B, sorted(B["baseline_rede"]), "tab:orange",
+                     f"σ = {sigma} m — guloso clássico (notebook 00)")
+    desenhar_solucao(linha_ax[1], B, sorted(otimo), "tab:blue",
+                     f"σ = {sigma} m — uma solução ótima exata (auditoria)")
+os.makedirs(os.path.join(PASTA_PROJETO, "saidas", "figuras"), exist_ok=True)
+plt.savefig(os.path.join(PASTA_PROJETO, "saidas", "figuras", "40_melhores_nos.png"), dpi=90, bbox_inches="tight")
+plt.show()
+
+# %% [markdown]
+# ## 5. Leitura
 #
 # (Preenchida após a execução; ver D28 em `DECISOES.md`.)
 

@@ -27,6 +27,13 @@
 # **Cenário de sensor (D26).** Os preços P ∈ {1, 2, 4} foram calibrados no cenário principal (325 pares,
 # mínimo conhecido de 13 sensores). No cenário "melhor" (528 pares, 16 sensores) eles levam o QAOA a k ≈ 12–13,
 # abaixo do mínimo viável; recalibrar P para esse cenário está pendente (DECISOES.md).
+#
+# **Fonte do pool (D25, D29).** `FONTE_POOL` escolhe o pool de 22 qubits: "adaptativo" (padrão, D20) ou
+# "podado" (pool coletivo de D27 podado pela regressão F2, sem circularidade, D29). Fontes diferentes da
+# padrão gravam em `saidas/pool_<fonte>/`. Os textos de leitura abaixo descrevem o pool adaptativo; os
+# números do pool podado estão em D29 e nos logs de `saidas/pool_podado/`.
+# A seção 5 lista as configurações viáveis medidas e os nós de cada uma, e o `qaoa_opcao_B.pkl` guarda
+# todas as amostras (`amostras`, `amostras_uniforme`) e a tabela das viáveis (`configs_viaveis`).
 
 # %%
 import os, sys, pickle, time
@@ -63,12 +70,23 @@ if CENARIO_SENSOR not in CENARIOS_SENSOR:
     raise ValueError(f"CENARIO_SENSOR desconhecido: {CENARIO_SENSOR!r}")
 PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas" if CENARIO_SENSOR == "bom" else f"saidas_{CENARIO_SENSOR}")
 PASTA_FIGURAS = os.path.join(PASTA_SAIDAS, "figuras")
+# ---------------- Fonte do pool (ver DECISOES.md, D25 e D29) ----------------
+# "adaptativo" (padrão): pool de 22 de D20, saídas em PASTA_SAIDAS (comportamento original).
+# Outras fontes ("estatico", "podado") gravam qubos.pkl, os resultados do QAOA e as figuras numa subpasta
+# pool_<fonte>/, para não sobrescrever os resultados do pool adaptativo. Os notebooks 01–03 precisam usar a
+# mesma fonte; pode ser trocada aqui ou pela variável de ambiente FONTE_POOL.
+FONTE_POOL = os.environ.get("FONTE_POOL", "adaptativo")
+PASTA_POOL = PASTA_SAIDAS if FONTE_POOL == "adaptativo" else os.path.join(PASTA_SAIDAS, f"pool_{FONTE_POOL}")
+PASTA_FIGURAS = os.path.join(PASTA_POOL, "figuras")
+os.makedirs(PASTA_FIGURAS, exist_ok=True)
 
-with open(os.path.join(PASTA_SAIDAS, "qubos.pkl"), "rb") as f:
+with open(os.path.join(PASTA_POOL, "qubos.pkl"), "rb") as f:
     QB = pickle.load(f)
 with open(os.path.join(PASTA_SAIDAS, "base_net3.pkl"), "rb") as f:
     BASE = pickle.load(f)
 POOL, M, TAU = QB["pool"], QB["M"], QB["tau"]
+assert QB["parametros"].get("FONTE_POOL", "adaptativo") == FONTE_POOL, "qubos.pkl é de outra fonte de pool (D29)"
+print(f"FONTE_POOL = {FONTE_POOL!r} -> {len(POOL)} qubits: {POOL}")
 
 assert BASE["parametros"].get("CENARIO_SENSOR", "bom") == CENARIO_SENSOR, "base_net3.pkl é de outro cenário de sensor (D26)"
 K_BASE = len(BASE["baseline_rede"])   # D26: nº de sensores do guloso clássico (13 com σ = 0,10 m); centra as faixas de k
@@ -229,7 +247,44 @@ ax.set_xlabel("nº de sensores na amostra"); ax.set_ylabel("violação verdadeir
 ax.legend(); ax.grid(alpha=0.3); ax.set_title(f"Opção B: amostras do QAOA (p={P_MAX})")
 plt.tight_layout(); plt.savefig(f"{PASTA_FIGURAS}/30_qaoa_opcao_B.png", dpi=100); plt.show()
 
+# %% [markdown]
+# ## 5. Quais nós o QAOA escolheu
+#
+# O QAOA não devolve um único conjunto: ele devolve uma distribuição, e cada shot é uma configuração.
+# Aqui listamos as configurações **viáveis** medidas (V = 0), com o nó de cada qubit (qubit i = `POOL[i]`,
+# ordem little-endian do Qiskit), quantos shots caíram em cada uma e em quais (P, p) apareceram. A
+# frequência de cada nó é contada nas configurações viáveis com o menor k encontrado.
+
 # %%
-with open(os.path.join(PASTA_SAIDAS, "qaoa_opcao_B.pkl"), "wb") as f:
-    pickle.dump({"tabela": TAB}, f)
-print("Salvo em saidas/qaoa_opcao_B.pkl")
+def nos_da_config(indice):
+    return [POOL[i] for i in range(N) if (int(indice) >> i) & 1]
+
+linhas_cfg = []
+for (P, p), s in DETALHE.items():
+    viav = s["_V"] <= 1e-9
+    idx, cont = np.unique(s["_idx"][viav], return_counts=True)
+    for i, c in zip(idx, cont):
+        linhas_cfg.append({"P": P, "p": p, "indice": int(i), "k": int(PESO[i]), "shots": int(c),
+                           "nos": tuple(sorted(nos_da_config(i)))})
+CONFIGS_VIAVEIS = pd.DataFrame(linhas_cfg, columns=["P", "p", "indice", "k", "shots", "nos"])
+if CONFIGS_VIAVEIS.empty:
+    print("Nenhuma configuração viável medida.")
+else:
+    por_config = (CONFIGS_VIAVEIS.groupby(["k", "nos"])
+                  .agg(shots=("shots", "sum"), execucoes=("P", lambda c: len(c)))
+                  .reset_index().sort_values(["k", "shots"], ascending=[True, False]))
+    k_min = int(por_config.k.min())
+    print(f"Configurações viáveis distintas medidas: {len(por_config)} | menor k: {k_min}")
+    with pd.option_context("display.max_colwidth", 200):
+        display(por_config[por_config.k <= k_min + 1].head(20))
+    menores = CONFIGS_VIAVEIS[CONFIGS_VIAVEIS.k == k_min]
+    freq_nos = pd.Series({n: int(menores.shots[menores.nos.apply(lambda t: n in t)].sum()) for n in POOL})
+    print(f"Shots viáveis com k = {k_min} em que cada nó aparece (de {int(menores.shots.sum())}):")
+    print(freq_nos.sort_values(ascending=False).to_dict())
+
+# %%
+with open(os.path.join(PASTA_POOL, "qaoa_opcao_B.pkl"), "wb") as f:
+    pickle.dump({"tabela": TAB, "pool": POOL, "configs_viaveis": CONFIGS_VIAVEIS,
+                 "amostras": {chave: s["_idx"] for chave, s in DETALHE.items()},
+                 "amostras_uniforme": base["_idx"]}, f)
+print(f"Salvo em {os.path.join(PASTA_POOL, 'qaoa_opcao_B.pkl')}")

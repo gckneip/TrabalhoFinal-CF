@@ -10,11 +10,16 @@
 #    de Dicke).
 # 3. Camadas QAOA: operador de custo e **mixer XY**, que troca sensores de lugar sem mudar a quantidade.
 # 4. Otimização clássica dos ângulos (γ, β) minimizando a energia esperada.
+# 5. **Amostragem** (shots) do estado final e avaliação de cada configuração amostrada com a violação
+#    **verdadeira** (D19).
 #
 # **Cenário de sensor (D26).** A faixa de k é centrada no guloso do notebook 00 (`K_BASE`): k = 11–14 no
 # cenário principal (σ = 0,10 m, guloso com 13) e k = 14–17 no cenário "melhor" (σ = 0,04 m, guloso com 16).
-# 5. **Amostragem** (shots) do estado final e avaliação de cada configuração amostrada com a violação
-#    **verdadeira** (D19).
+#
+# **Fonte do pool (D25, D29).** `FONTE_POOL` escolhe o pool de 22 qubits: "adaptativo" (padrão, D20) ou
+# "podado" (pool coletivo de D27 podado pela regressão F2, sem circularidade, D29). Fontes diferentes da
+# padrão gravam em `saidas/pool_<fonte>/`. Os textos de leitura abaixo descrevem o pool adaptativo; os
+# números do pool podado estão em D29 e nos logs de `saidas/pool_podado/`.
 #
 # **Sem gabarito (D17, D19).** Nada aqui enumera as configurações. A qualidade do QAOA é medida contra
 # uma linha de base com **o mesmo orçamento**: sortear o mesmo número de configurações ao acaso. A
@@ -62,12 +67,23 @@ if CENARIO_SENSOR not in CENARIOS_SENSOR:
     raise ValueError(f"CENARIO_SENSOR desconhecido: {CENARIO_SENSOR!r}")
 PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas" if CENARIO_SENSOR == "bom" else f"saidas_{CENARIO_SENSOR}")
 PASTA_FIGURAS = os.path.join(PASTA_SAIDAS, "figuras")
+# ---------------- Fonte do pool (ver DECISOES.md, D25 e D29) ----------------
+# "adaptativo" (padrão): pool de 22 de D20, saídas em PASTA_SAIDAS (comportamento original).
+# Outras fontes ("estatico", "podado") gravam qubos.pkl, os resultados do QAOA e as figuras numa subpasta
+# pool_<fonte>/, para não sobrescrever os resultados do pool adaptativo. Os notebooks 01–03 precisam usar a
+# mesma fonte; pode ser trocada aqui ou pela variável de ambiente FONTE_POOL.
+FONTE_POOL = os.environ.get("FONTE_POOL", "adaptativo")
+PASTA_POOL = PASTA_SAIDAS if FONTE_POOL == "adaptativo" else os.path.join(PASTA_SAIDAS, f"pool_{FONTE_POOL}")
+PASTA_FIGURAS = os.path.join(PASTA_POOL, "figuras")
+os.makedirs(PASTA_FIGURAS, exist_ok=True)
 
-with open(os.path.join(PASTA_SAIDAS, "qubos.pkl"), "rb") as f:
+with open(os.path.join(PASTA_POOL, "qubos.pkl"), "rb") as f:
     QB = pickle.load(f)
 with open(os.path.join(PASTA_SAIDAS, "base_net3.pkl"), "rb") as f:
     BASE = pickle.load(f)
 POOL, M, TAU = QB["pool"], QB["M"], QB["tau"]
+assert QB["parametros"].get("FONTE_POOL", "adaptativo") == FONTE_POOL, "qubos.pkl é de outra fonte de pool (D29)"
+print(f"FONTE_POOL = {FONTE_POOL!r} -> {len(POOL)} qubits: {POOL}")
 
 assert BASE["parametros"].get("CENARIO_SENSOR", "bom") == CENARIO_SENSOR, "base_net3.pkl é de outro cenário de sensor (D26)"
 K_BASE = len(BASE["baseline_rede"])   # D26: nº de sensores do guloso clássico (13 com σ = 0,10 m); centra as faixas de k
@@ -381,7 +397,7 @@ display(pd.DataFrame(comp))
 # ## 8. Salvar
 
 # %%
-with open(os.path.join(PASTA_SAIDAS, "qaoa_opcao_A.pkl"), "wb") as f:
+with open(os.path.join(PASTA_POOL, "qaoa_opcao_A.pkl"), "wb") as f:
     pickle.dump({"tabela": TAB, "k_qaoa": K_QAOA, "angulos": {kp: d["angulos"] for kp, d in DETALHE.items()},
                  "comparacao_mixer": comp}, f)
-print("Salvo em saidas/qaoa_opcao_A.pkl")
+print(f"Salvo em {os.path.join(PASTA_POOL, 'qaoa_opcao_A.pkl')}")
