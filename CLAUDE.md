@@ -11,7 +11,7 @@ O ponto de partida é o exemplo do professor para a rede Net1 (`exemplo/Copy_of_
 ## Documentos principais (ler antes de mudar a metodologia)
 
 - [docs/PLANO_Net3.md](docs/PLANO_Net3.md) — o plano original. Seção 1 dissecando o exemplo Net1 e listando os erros dele que não devem ser repetidos; seção 2 com o diagnóstico do Net3 (ciclo diário, vazamentos sobrepostos, nós ruidosos de bomba, degenerescência do maximin); seção 3 com as etapas planejadas. Partes do plano foram superadas por decisões posteriores: quando houver conflito, vale o `DECISOES.md`.
-- [docs/DECISOES.md](docs/DECISOES.md) — registro de **todas** as decisões metodológicas, numeradas D01…D24 (contexto, decisão, porquê, alternativas, evidência, status). É a fonte de verdade e a base da seção de Metodologia do artigo. O código e o markdown dos notebooks citam esses códigos (`# D09: ...`). Ao final há "Decisões ainda pendentes".
+- [docs/DECISOES.md](docs/DECISOES.md) — registro de **todas** as decisões metodológicas, numeradas D01…D27 (contexto, decisão, porquê, alternativas, evidência, status). É a fonte de verdade e a base da seção de Metodologia do artigo. O código e o markdown dos notebooks citam esses códigos (`# D09: ...`). Ao final há "Decisões ainda pendentes".
 - [docs/RELATORIO_GRUPO_Net3.md](docs/RELATORIO_GRUPO_Net3.md) — relatório de acompanhamento para o grupo, em linguagem acessível, com os resultados até as rodadas de 22 qubits. Útil para saber rapidamente o estado atual e os números já obtidos.
 - [docs/DescricaoTrabalho.pdf](docs/DescricaoTrabalho.pdf) — descrição do trabalho.
 - [docs/Planejamento.md](docs/Planejamento.md), [docs/Estudo.md](docs/Estudo.md) — planejamento e notas de estudo do grupo.
@@ -27,7 +27,8 @@ trabalho/
   datasets/net2_9nodos.csv              # rede pequena de 9 nós (estudo de seleção de nós)
   net3_inp/Net3.inp                     # topologia/coordenadas (lida por parser próprio, sem WNTR)
   notebooks/                            # fonte = .py no formato "percent" (# %% / # %% [markdown])
-  saidas/                               # .pkl intermediários + figuras/
+  saidas/                               # .pkl intermediários + figuras/ (cenário de sensor principal, σ = 0,10 m)
+  saidas_melhor/                        # mesma cadeia no cenário de sensor "melhor" (σ = 0,04 m, D26) + logs de execução
 ```
 
 Os notebooks formam uma cadeia; cada um lê os `.pkl` do anterior em `saidas/`:
@@ -41,6 +42,7 @@ Os notebooks formam uma cadeia; cada um lê os `.pkl` do anterior em `saidas/`:
 | `04_deteccao_exata_Net3` (planejado, ainda não está no repositório) | volta ao enunciado literal (só detecção): Hamiltoniano exato, instâncias de 8 e 19 qubits, QAOA / VQE-CVaR / LR-QAOA | `base_net3.pkl` | `deteccao_exata.pkl` |
 
 Conceitos que atravessam vários arquivos:
+- **Cenários de sensor (D26)**: `CENARIO_SENSOR` ("bom" = σ 0,10 m → `saidas/`; "melhor" = σ 0,04 m → `saidas_melhor/`) fica na célula de configuração de cada notebook e aceita a variável de ambiente de mesmo nome. Os notebooks 00–03 têm de rodar no mesmo cenário (01–03 conferem). Os números abaixo (25 vazamentos, 325 pares, 13 sensores) são do cenário principal; no "melhor" são 32, 528 e 16. Não fixar k = 13 no código: as faixas de k derivam de `K_BASE = len(BASE["baseline_rede"])`.
 - **Cenário nulo**: os 25 vazamentos detectáveis + "sem vazamento" geram 325 pares; detectar = distinguir j do nulo, então uma única matriz `d` (22 × 325) cobre detecção e distinção.
 - **Violação** `V(x) = Σ_p max(0, τ − D_p(x))`, τ = 9 (3σ, σ = 0,1 m). Viável ⟺ V = 0. O QUBO usa uma aproximação `V̂`; qualquer resposta do QAOA tem que ser **auditada com a V verdadeira**.
 - **Circularidade (D17)**: o gabarito por força bruta não pode ser usado para construir o problema (pool, regressão, parâmetros). Só aparece na auditoria, separada, no fim.
@@ -56,6 +58,18 @@ Rodar um notebook localmente (precisa estar dentro de `notebooks/` para os camin
 cd trabalho/notebooks && ../../.venv/bin/python 00_base_Net3.py
 ```
 
+No cenário de sensor "melhor" (D26), rodar 00 → 01 → 02 → 03 com a variável de ambiente (02 leva ≈ 40 min e 03 ≈ 20 min nesta máquina):
+
+```bash
+cd trabalho/notebooks && CENARIO_SENSOR=melhor ../../.venv/bin/python 00_base_Net3.py
+```
+
+Criar o `.venv` (não versionado), se não existir:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install "qiskit>=2,<3" qiskit-aer numpy pandas scipy matplotlib pyarrow
+```
+
 Editar sempre o `.py` e regenerar o `.ipynb`:
 
 ```bash
@@ -63,6 +77,8 @@ cd trabalho/notebooks && ../../.venv/bin/python py2ipynb.py 02_QAOA_opcao_A_Net3
 ```
 
 No Colab, cada notebook monta o Drive e usa `PASTA_PROJETO = /content/drive/MyDrive/trab_final_net3` (CSV em `datasets/main_dataset.csv`, INP na raiz dessa pasta, saídas em `saidas/`). A detecção é por `"google.colab" in sys.modules`; manter esse bloco ao criar notebooks novos.
+
+Cuidado com a amostragem por rejeição do notebook 01 (`amostrar`): ela trava se C(22, k) for menor que o tamanho da amostra; por isso `K_TESTE` é filtrado por `comb(N, k)`.
 
 Não há testes nem lint; a validação é feita dentro dos notebooks (ex.: QUBO = Ising = avaliação direta em todas as configurações, diagonal do `SparsePauliOp` vs. QUBO).
 

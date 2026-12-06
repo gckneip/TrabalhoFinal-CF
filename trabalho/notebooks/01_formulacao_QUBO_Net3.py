@@ -6,7 +6,8 @@
 # clássico e **não usa a solução do problema** (D17): nenhuma etapa enumera todas as configurações.
 #
 # **Entrada:** `saidas/base_net3.pkl` (notebook 00): o pool de 22 candidatos (= 22 qubits) e a matriz d
-# (22 candidatos × 325 pares de cenários).
+# (22 candidatos × 325 pares de cenários). No cenário de sensor "melhor" (D26), `saidas_melhor/` e 528 pares.
+# A faixa de k estudada é centrada no guloso do notebook 00 (`K_BASE`: 13 no principal, 16 no "melhor").
 #
 # ## Revisão do problema
 #
@@ -58,13 +59,25 @@ if EM_COLAB:
     PASTA_PROJETO = "/content/drive/MyDrive/trab_final_net3"
 else:
     PASTA_PROJETO = os.path.abspath("..") if os.path.basename(os.getcwd()) == "notebooks" else os.getcwd()
-PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas")
+# ---------------- Cenário de sensor (ver DECISOES.md, D26) ----------------
+# "bom" (principal): σ = 0,10 m, saídas em saidas/. "melhor": σ = 0,04 m (melhor exatidão de mercado
+# encontrada, ±0,04% FS em 0–10 bar), saídas em saidas_melhor/. Pode ser trocado aqui ou pela variável de
+# ambiente CENARIO_SENSOR. Os notebooks 00–03 precisam usar o mesmo cenário.
+CENARIOS_SENSOR = {"bom": 0.10, "melhor": 0.04}
+CENARIO_SENSOR = os.environ.get("CENARIO_SENSOR", "bom")
+if CENARIO_SENSOR not in CENARIOS_SENSOR:
+    raise ValueError(f"CENARIO_SENSOR desconhecido: {CENARIO_SENSOR!r}")
+PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas" if CENARIO_SENSOR == "bom" else f"saidas_{CENARIO_SENSOR}")
 PASTA_FIGURAS = os.path.join(PASTA_SAIDAS, "figuras")
 
 with open(os.path.join(PASTA_SAIDAS, "base_net3.pkl"), "rb") as f:
     BASE = pickle.load(f)
 TAU = BASE["parametros"]["TAU"]
 SEMENTE = BASE["parametros"]["SEMENTE"]
+
+assert BASE["parametros"].get("CENARIO_SENSOR", "bom") == CENARIO_SENSOR, "base_net3.pkl é de outro cenário de sensor (D26)"
+K_BASE = len(BASE["baseline_rede"])   # D26: nº de sensores do guloso clássico (13 com σ = 0,10 m); centra as faixas de k
+print(f"Cenário de sensor: {CENARIO_SENSOR} (σ = {BASE['parametros']['SIGMA_SENSOR']} m) | guloso: {K_BASE} sensores")
 
 # ---------------- Fonte do pool (ver DECISOES.md, D25) ----------------
 # "adaptativo" (padrão, inalterado): pool de 22 por cobertura redundante (D13/D17/D20), mesma família de
@@ -78,16 +91,19 @@ elif FONTE_POOL == "estatico":
     POOL, d_pool_df = list(BASE["pool_estatico"]), BASE["d_pool_estatico"]
 else:
     raise ValueError(f"FONTE_POOL desconhecida: {FONTE_POOL!r}")
-M = d_pool_df.values.astype(np.float64)        # (qubits × 325 pares)
+M = d_pool_df.values.astype(np.float64)        # (qubits × pares; 325 no cenário "bom")
 N = len(POOL)
 print(f"FONTE_POOL = {FONTE_POOL!r} -> {N} qubits")
 
 # ---------------- Parâmetros deste notebook (ver DECISOES.md) ----------------
-K_TESTE = list(range(8, 17))      # D18-A: faixa de k estudada (o guloso do notebook 00 precisou de 13)
+K_TESTE = list(range(K_BASE - 5, K_BASE + 4))  # D18-A/D26: faixa de k em torno do guloso (8–16 quando K_BASE = 13)
 TAM_AMOSTRA = 3000                # D17: configurações aleatórias para ajustar a regressão (≈ 13 × nº de coeficientes)
 TAM_TESTE = 3000                  # configurações aleatórias novas, só para medir a qualidade (validação)
 K_FAIXA_B = (6, 20)               # D18-B: faixa de k das configurações aleatórias da Opção B
 P_PRECOS = [0.25, 0.5, 1.0, 2.0, 4.0]   # D18-B: valores do preço P a varrer
+# D26: só entram os k com configurações distintas suficientes para as duas amostras (com folga de 2×,
+# para a amostragem por rejeição não travar). Com N = 22 isso corta k ≥ 19 (C(22,19) = 1540 < 3000).
+K_TESTE = [k for k in K_TESTE if comb(N, k) >= 2 * max(TAM_AMOSTRA, TAM_TESTE)]
 rng = np.random.default_rng(SEMENTE)
 print(f"{N} qubits, {M.shape[1]} pares, τ = {TAU}")
 
@@ -362,7 +378,7 @@ def qubo_para_ising(Q, C):
 # Ising e a da expressão direta coincidem.
 
 # %%
-k_ver = 13
+k_ver = K_BASE
 q = QUBOS_A[k_ver]["F2 regressão topo"]
 lam = lambda_seguro(q)
 Q, C = qubo_com_penalidade(q, k_ver, lam)

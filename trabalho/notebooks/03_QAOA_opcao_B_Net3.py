@@ -23,6 +23,11 @@
 # **Sem gabarito (D17, D19):** avaliação por amostragem com a violação verdadeira; linha de base com o mesmo
 # orçamento = sortear configurações uniformemente (equivale ao QAOA com p = 0).
 
+#
+# **Cenário de sensor (D26).** Os preços P ∈ {1, 2, 4} foram calibrados no cenário principal (325 pares,
+# mínimo conhecido de 13 sensores). No cenário "melhor" (528 pares, 16 sensores) eles levam o QAOA a k ≈ 12–13,
+# abaixo do mínimo viável; recalibrar P para esse cenário está pendente (DECISOES.md).
+
 # %%
 import os, sys, pickle, time
 from itertools import combinations
@@ -48,7 +53,15 @@ if EM_COLAB:
     PASTA_PROJETO = "/content/drive/MyDrive/trab_final_net3"
 else:
     PASTA_PROJETO = os.path.abspath("..") if os.path.basename(os.getcwd()) == "notebooks" else os.getcwd()
-PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas")
+# ---------------- Cenário de sensor (ver DECISOES.md, D26) ----------------
+# "bom" (principal): σ = 0,10 m, saídas em saidas/. "melhor": σ = 0,04 m (melhor exatidão de mercado
+# encontrada, ±0,04% FS em 0–10 bar), saídas em saidas_melhor/. Pode ser trocado aqui ou pela variável de
+# ambiente CENARIO_SENSOR. Os notebooks 00–03 precisam usar o mesmo cenário.
+CENARIOS_SENSOR = {"bom": 0.10, "melhor": 0.04}
+CENARIO_SENSOR = os.environ.get("CENARIO_SENSOR", "bom")
+if CENARIO_SENSOR not in CENARIOS_SENSOR:
+    raise ValueError(f"CENARIO_SENSOR desconhecido: {CENARIO_SENSOR!r}")
+PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas" if CENARIO_SENSOR == "bom" else f"saidas_{CENARIO_SENSOR}")
 PASTA_FIGURAS = os.path.join(PASTA_SAIDAS, "figuras")
 
 with open(os.path.join(PASTA_SAIDAS, "qubos.pkl"), "rb") as f:
@@ -56,6 +69,10 @@ with open(os.path.join(PASTA_SAIDAS, "qubos.pkl"), "rb") as f:
 with open(os.path.join(PASTA_SAIDAS, "base_net3.pkl"), "rb") as f:
     BASE = pickle.load(f)
 POOL, M, TAU = QB["pool"], QB["M"], QB["tau"]
+
+assert BASE["parametros"].get("CENARIO_SENSOR", "bom") == CENARIO_SENSOR, "base_net3.pkl é de outro cenário de sensor (D26)"
+K_BASE = len(BASE["baseline_rede"])   # D26: nº de sensores do guloso clássico (13 com σ = 0,10 m); centra as faixas de k
+print(f"Cenário de sensor: {CENARIO_SENSOR} (σ = {BASE['parametros']['SIGMA_SENSOR']} m) | guloso: {K_BASE} sensores")
 N = len(POOL)
 
 # ---------------- Parâmetros (ver DECISOES.md, D18 e D20) ----------------
@@ -207,7 +224,7 @@ for (P, p), s in DETALHE.items():
     if p == P_MAX:
         ax.scatter(s["_k"] + rng.uniform(-0.2, 0.2, len(s["_k"])), s["_V"], s=6, alpha=0.4, label=f"QAOA P={P}")
 ax.scatter(base["_k"] + rng.uniform(-0.2, 0.2, len(base["_k"])), base["_V"], s=6, alpha=0.2, c="gray", label="uniforme")
-ax.axvline(len(BASE["baseline_rede"]), ls="--", c="k", label="guloso clássico (13)")
+ax.axvline(len(BASE["baseline_rede"]), ls="--", c="k", label=f"guloso clássico ({K_BASE})")
 ax.set_xlabel("nº de sensores na amostra"); ax.set_ylabel("violação verdadeira V"); ax.set_yscale("symlog")
 ax.legend(); ax.grid(alpha=0.3); ax.set_title(f"Opção B: amostras do QAOA (p={P_MAX})")
 plt.tight_layout(); plt.savefig(f"{PASTA_FIGURAS}/30_qaoa_opcao_B.png", dpi=100); plt.show()
