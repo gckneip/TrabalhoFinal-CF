@@ -11,7 +11,7 @@ O ponto de partida é o exemplo do professor para a rede Net1 (`exemplo/Copy_of_
 ## Documentos principais (ler antes de mudar a metodologia)
 
 - [docs/PLANO_Net3.md](docs/PLANO_Net3.md) — o plano original. Seção 1 dissecando o exemplo Net1 e listando os erros dele que não devem ser repetidos; seção 2 com o diagnóstico do Net3 (ciclo diário, vazamentos sobrepostos, nós ruidosos de bomba, degenerescência do maximin); seção 3 com as etapas planejadas. Partes do plano foram superadas por decisões posteriores: quando houver conflito, vale o `DECISOES.md`.
-- [docs/DECISOES.md](docs/DECISOES.md) — registro de **todas** as decisões metodológicas, numeradas D01…D27 (contexto, decisão, porquê, alternativas, evidência, status). É a fonte de verdade e a base da seção de Metodologia do artigo. O código e o markdown dos notebooks citam esses códigos (`# D09: ...`). Ao final há "Decisões ainda pendentes".
+- [docs/DECISOES.md](docs/DECISOES.md) — registro de **todas** as decisões metodológicas, numeradas D01…D28 (contexto, decisão, porquê, alternativas, evidência, status). É a fonte de verdade e a base da seção de Metodologia do artigo. O código e o markdown dos notebooks citam esses códigos (`# D09: ...`). Ao final há "Decisões ainda pendentes".
 - [docs/RELATORIO_GRUPO_Net3.md](docs/RELATORIO_GRUPO_Net3.md) — relatório de acompanhamento para o grupo, em linguagem acessível, com os resultados até as rodadas de 22 qubits. Útil para saber rapidamente o estado atual e os números já obtidos.
 - [docs/DescricaoTrabalho.pdf](docs/DescricaoTrabalho.pdf) — descrição do trabalho.
 - [docs/Planejamento.md](docs/Planejamento.md), [docs/Estudo.md](docs/Estudo.md) — planejamento e notas de estudo do grupo.
@@ -36,6 +36,7 @@ Os notebooks formam uma cadeia; cada um lê os `.pkl` do anterior em `saidas/`:
 | notebook | papel | lê | grava |
 |---|---|---|---|
 | `00_base_Net3` | dados → referência sem ciclo diário → matriz de sensibilidade A → detectáveis/distinguíveis → guloso clássico (baseline, 13 sensores) → pool de 22 candidatos (= qubits) | CSV, INP | `base_net3.pkl` |
+| `00b_comparacao_pools_sensor_Net3` | compara os critérios de pool (adaptativo D20, estático D25, coletivo D27, campeões D28) nos cenários σ = 0,10 e 0,04 m (D26) e audita o mínimo exato em cada pool (D17) | `saidas/` e `saidas_melhor/base_net3.pkl` | `comparacao_pools_sensor.pkl` |
 | `01_formulacao_QUBO_Net3` | compara formulações QUBO (F1–F4); adota F2 (regressão quadrática ponderada em amostra aleatória, k fixo) + penalidade λ(Σx−k)² | `base_net3.pkl` | `qubos.pkl`, `formulacoes_qubo.*` |
 | `02_QAOA_opcao_A_Net3` | Opção A: k fixo, estado de Dicke + mixer XY, varre k | `qubos.pkl`, `base_net3.pkl` | `qaoa_opcao_A.pkl` |
 | `03_QAOA_opcao_B_Net3` | Opção B: k livre, preço por sensor | `qubos.pkl`, `base_net3.pkl` | `qaoa_opcao_B.pkl` |

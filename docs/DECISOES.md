@@ -471,6 +471,12 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
   | guloso, rede inteira | 13 | **16** |
   | pool adaptativo de 22 viável? | sim | sim |
   | pool estático (D25), R escolhido | 32 nós (R = 1,5) | **70 nós** (R = 1,5) |
+  | pool coletivo (D27) | 29 nós | **70 nós** (não encolhe) |
+  | campeões por par, todos os empatados (D28) | 32 nós | 38 nós |
+  | **mínimo exato, rede inteira** (auditoria, notebook 00b) | 13 | **15** |
+  | mínimo exato dentro do pool adaptativo de 22 | 13 | **16** |
+  | mínimo exato dentro do estático / coletivo | 13 / 13 | 15 / 15 |
+  | mínimo exato dentro dos campeões (D28) | 13 | **25** |
   | QUBO F2, Spearman fora da amostra (Opção B) | 0,92 | 0,875 |
   | Opção A: menor k com amostra viável (QAOA / sorteio) | 13 / 13 | 16 / 16 |
   | Opção A: melhor amplificação de viáveis sobre o sorteio | 2,9× (k = 14, p = 2) | 2,1× (k = 16, p = 1) |
@@ -479,10 +485,12 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
   | tempo (02 + 03, esta máquina) | — | 39 min + 19 min |
 
 - **Leitura**:
-  1. **O sensor melhor pede mais sensores, não menos.** Ele torna 7 vazamentos a mais visíveis, e o objetivo (D20) exige detectar e distinguir todos os visíveis. O problema fica maior (528 pares) e o mínimo conhecido sobe de 13 para 16.
+  1. **O sensor melhor pede mais sensores, não menos.** Ele torna 7 vazamentos a mais visíveis, e o objetivo (D20) exige detectar e distinguir todos os visíveis. O problema fica maior (528 pares) e o mínimo sobe de 13 para **15** (ótimo exato, auditoria do notebook 00b). O guloso acha 16, ou seja, neste cenário ele não é ótimo; no cenário "bom" ele era.
   2. **A compressão para 22 qubits ainda funciona** (o pool adaptativo contém uma solução de 16), mas o critério estático de D25 piora muito (70 nós), reforçando que a compressão exige um critério adaptativo (D24).
   3. **O ganho do QAOA encolhe.** Na Opção A, a amplificação cai e p = 2 fica pior que p = 1 em k = 16 e 17. Na Opção B, os preços calibrados para o cenário "bom" empurram o QAOA para k ≈ 12–13, abaixo do mínimo viável (16): quase nenhuma amostra é viável e o menor k viável amostrado (17) é pior que o guloso. Isso **não** mostra que a Opção B falha neste cenário; mostra que P precisa ser recalibrado quando o número de pares muda (V̂/τ cresce com o nº de pares).
-- **Reprodução**: `cd trabalho/notebooks && CENARIO_SENSOR=melhor ../../.venv/bin/python <notebook>.py`, na ordem 00 → 01 → 02 → 03 (ou trocar `CENARIO_SENSOR` na célula de configuração, no Colab). Os logs desta execução estão em `saidas_melhor/log_*.txt`. Observação: o `saidas_melhor/base_net3.pkl` desta execução foi gerado **antes** dos pools de D27/D28 entrarem no notebook 00; para o notebook 00b, rodar o 00 de novo neste cenário (≈ 20 s; o pool adaptativo e a matriz `d` não mudam, então os resultados de QAOA acima continuam válidos).
+  4. **Neste cenário o pool adaptativo de 22 perde o ótimo**: a melhor solução dentro dele tem 16 sensores, contra 15 na rede inteira. Isso põe um teto em qualquer resposta do QAOA (que só escolhe entre os 22): a Opção A chegou a k = 16, que é o melhor possível dentro do pool, e não ao ótimo global. Os pools que mantêm o 15 (estático e coletivo, 70 nós) estão muito acima de `MAX_QUBITS`.
+  5. **Os critérios de pool sem circularidade pioram com o sensor melhor** (detalhe em D28). D25: com R = 1,00 / 1,10 / 1,25 / 1,50 os prefixos têm 49 / 51 / 53 / 70 nós e o diagnóstico guloso acha 40 / 21 / 21 / 16 sensores; só R = 1,5 recupera o guloso. D27: os rankings coletivos não encolhem os 70 nós sem perder qualidade (insubstituibilidade com R = 1,25: 65 nós, 19 sensores; com R = 1,5: 70 nós, 15 sensores em só 48% das ordens), então a regra mantém o pool estático. D28: os campeões ficam em 38 nós, mas a melhor solução dentro deles tem 25 sensores: com 528 pares e vazamentos menores, o melhor nó de cada par isolado é um mau time.
+- **Reprodução**: `cd trabalho/notebooks && CENARIO_SENSOR=melhor ../../.venv/bin/python <notebook>.py`, na ordem 00 → 01 → 02 → 03 (ou trocar `CENARIO_SENSOR` na célula de configuração, no Colab). Os logs desta execução estão em `saidas_melhor/log_*.txt`. Observação: o `saidas_melhor/base_net3.pkl` desta execução foi gerado **antes** dos pools de D27/D28 entrarem no notebook 00; para o notebook 00b, rodar o 00 de novo neste cenário. Isso leva **≈ 1 hora** (não segundos): o diagnóstico de D27 roda o guloso em 150 ordens para cada prefixo, e com pools de 50–70 nós cada ordem custa ≈ 1 s. O pool adaptativo e a matriz `d` não mudam, então os resultados de QAOA acima continuam válidos. Os números de pool e de mínimo exato desta tabela vêm de uma execução do 00 atual (seções 11.1–11.3) nos dois cenários, seguida do 00b.
 - **Status**: adotada como cenário de sensibilidade. Recalibrar P da Opção B para o cenário "melhor" fica pendente.
 
 ## D27 — Ranking por contribuição coletiva (Shapley e insubstituibilidade) dentro do pool estático
@@ -521,6 +529,41 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
 
 ---
 
+## D28 — Campeões por par: escolher o pool pelo par, e não por uma lista; e comparação com σ = 0,04 m
+
+- **Caminho até aqui (resumo)**: D25 ordena os 88 candidatos por mérito **individual** e corta um prefixo com folga R (32 nós). D27 reordena esses 32 pela contribuição **ao grupo** (Shapley e insubstituibilidade) e chega a 29 nós (insubstituibilidade, R = 1,25), ainda com 13 sensores. As duas são listas: nenhuma lista fica viável com 22 nós, porque uma lista não representa que um par difícil precisa de uma combinação específica de nós.
+- **Critério novo**: olhar **cada par separadamente**. Para cada um dos pares, fica o nó com a maior nota `d_i,jk` naquele par (o **campeão**). O pool é o conjunto de todos os campeões. Não há R, limiar, ranking nem sorteio; cada par é decidido sozinho, sem depender de outra escolha, e sem linha de base ou gabarito: fica do lado seguro da fronteira de circularidade de D27.
+- **Escopos testados** (quem pode concorrer a campeão): a rede inteira (88), o pool estático de D25 (32) e o pool coletivo de D27 (29).
+- **Empates**: há nós com notas iguais em alguns pares; há até nós com linhas idênticas em todos os pares (217, 219 e 225; 35 e 181), que se comportam como o mesmo ponto hidráulico. Na exploração inicial o desempate ficou por conta do ruído de ponto flutuante, o que deu pools que pareciam viáveis (29 nós com 13 sensores na rede inteira; 24 dentro do estático; 21 dentro do coletivo). Com regra explícita (`TOL_EMPATE = 1e-9`), testamos duas variantes:
+  - **menor número**: fica só o empatado de menor número. Todos os pools ficam **inviáveis**: falham em 1 a 3 pares, sempre pares cujo campeão sozinho não chega a τ. O motivo é que nós idênticos às vezes são necessários **juntos** (o modelo soma as notas de sensores com ruído independente, então dois sensores no mesmo ponto valem mais que um).
+  - **todos os empatados** (adotada): ficam todos os nós empatados no topo. Justificativa: nós empatados são intercambiáveis naquele par, e escolher um pelo número é arbitrário. **Ressalva de transparência**: esta regra foi adotada depois de ver que "menor número" deixava pares sem separar.
+- **Limite do critério**: ele não garante viabilidade por construção. Um par cujo melhor nó sozinho não chega ao limiar (16 dos 325 pares com σ = 0,1; 2 dos 528 com σ = 0,04) só fica separado se outros campeões ajudarem por acaso. Por isso cada pool é conferido com `pares_faltando`.
+- **Resultados** (`00_base_Net3.py`, seção 11.3; auditoria exata em `00b_comparacao_pools_sensor_Net3.py`, programação inteira, só depois de construídos os pools — D17). "Qubits" desconta os nós obrigatórios (sem eles algum par não se separa nem com o resto do pool; podem ser fixados em 1 fora do circuito):
+
+  | pool | σ = 0,10: nós / qubits / mínimo exato | σ = 0,04: nós / qubits / mínimo exato |
+  |---|---|---|
+  | ótimo global (88 candidatos) | 88 / — / **13** | 88 / — / **15** |
+  | adaptativo (D20) | 22 / 21 / 13 | 22 / 18 / 16 |
+  | estático (D25) | 32 / 32 / 13 | 70 / 70 / 15 |
+  | coletivo (D27) | 29 / 28 / 13 | 70 / 70 / 15 |
+  | campeões na rede inteira, menor número | 28, inviável | 34, inviável |
+  | campeões no estático, menor número | 22, inviável | 34, inviável |
+  | campeões no coletivo, menor número | 19, inviável | 34, inviável |
+  | campeões na rede inteira, todos empatados | 32 / 32 / 13 | 38 / 31 / 25 |
+  | campeões no estático, todos empatados | 27 / 27 / 13 | 38 / 31 / 25 |
+  | **campeões no coletivo, todos empatados** | **24 / 23 / 13** | 38 / 31 / 25 |
+
+- **Leitura**:
+  - Com σ = 0,10 m, os campeões dentro do pool coletivo (com todos os empatados) dão o menor pool estático até agora que ainda contém o ótimo: **24 nós, 23 qubits, 13 sensores**. Fica a 1 qubit de `MAX_QUBITS`. Mas o número depende da regra de empate, o que torna o resultado frágil.
+  - Com σ = 0,04 m, o quadro muda: o pool estático de D25 cresce para 70 nós (R = 1,5) e o coletivo de D27 não consegue encolhê-lo (nenhum prefixo coletivo contém uma solução de 16 ou menos em todas as ordens testadas, então a regra mantém os 70). Os campeões ficam em 38 nós, mas a melhor solução dentro deles é **25** sensores, contra o ótimo de 15: com mais pares e mais vazamentos pequenos, os campeões são bons em pares isolados e ruins em conjunto.
+  - Só o pool adaptativo (D20) cabe em 22 qubits nos dois cenários. Com σ = 0,04 m ele perde 1 sensor (16 contra o ótimo de 15).
+- **Ajuste em D27 feito junto**: a regra que escolhe o pool coletivo exigia "sensores **iguais** aos da linha de base"; passou a "**no máximo** os da linha de base". No cenário σ = 0,04 m o diagnóstico encontra 15, abaixo do guloso de 16, e a regra antiga rejeitava esse caso. Não muda nenhum resultado (σ = 0,1: igual; σ = 0,04: nenhum prefixo atinge isso em 100% das ordens).
+- **Custo**: o notebook 00 com σ = 0,04 m leva cerca de 1 hora (o diagnóstico em 150 ordens com pools de 50–70 nós custa ≈ 1 s por ordem).
+- **Plumbing**: `base_net3.pkl` passa a salvar `tabela_campeoes`, `campeoes` (todos os escopos e regras) e `pool_campeoes` (rede inteira, todos os empatados). O notebook `00b_comparacao_pools_sensor_Net3` lê `saidas/` e `saidas_melhor/` (ambos precisam ter sido gerados pelo notebook 00 atual) e grava `saidas/comparacao_pools_sensor.pkl`. Nenhum notebook de QAOA usa esses pools ainda.
+- **Status**: adotada como análise. Os campeões não substituem o pool adaptativo: são viáveis só com a regra de empate adotada depois, e no cenário σ = 0,04 m perdem muita qualidade.
+
+---
+
 ## Decisões ainda pendentes
 
 - Critério do pool de candidatos para o objetivo "mínimo de sensores" (D17, D20, D24, D25): campeões × cobertura redundante × pool maior (24–26 qubits) — descartada a alternativa puramente estática para caber em qubits simuláveis, mas mantida como validação clássica independente (D25).
@@ -529,6 +572,6 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
 - Varrer P mais fino perto de 4 (e acima) na Opção B (D23), para ver se a amplificação continua subindo ou satura.
 - Rodar o QAOA de fato no pool estático de D25 (32+ qubits) — exige mais memória/GPU do que os recursos usados até aqui, e reescrever o laço de otimização da Opção B para amostragem por shots (ver D25, limitação sobre `BITS`/`PESO`/`E` em O(2ᴺ)).
 - Testar se incluir uma medida de redundância/correlação entre nós no ranking estático (D25) reduz o tamanho natural do pool sem perder a qualidade (hoje R < 1,5 encolhe o pool mas perde a solução de 13).
-- Formatos além do "prefixo de uma lista fixa" para chegar a ~22 sem circularidade (D27): escolha por par ou grupo de pares difíceis, cortes exatos (dominância) dentro do pool de 29.
+- Formatos além do "prefixo de uma lista fixa" para chegar a ~22 sem circularidade (D27, D28): a escolha por par (campeões, D28) chega a 24 nós com σ = 0,1, mas depende da regra de empate e falha com σ = 0,04. A cobertura local por par (adicionar o 2º, 3º… melhor nó de cada par até ele atingir τ, viável por construção) foi testada só em protótipo: 38 nós na rede inteira e 29 dentro do pool de 32, com 13 sensores, sem regra de empate explícita. Cortes por dominância não reduzem nada (nenhum nó dominado no pool de 32 nem na rede inteira).
 - Varrer R mais fino entre 1,25 e 1,50 no critério estático (D25), para localizar com mais precisão onde a qualidade (recuperar 13) começa a se sustentar.
 - Recalibrar os preços P da Opção B no cenário "melhor" (D26): com 528 pares, P ∈ {1, 2, 4} leva o QAOA a k ≈ 12–13, abaixo do mínimo viável (16). Testar P maiores (8, 16), escolhidos pela amostragem clássica do notebook 01 e não pelo resultado do QAOA (D17).

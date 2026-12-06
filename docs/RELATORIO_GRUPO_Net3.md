@@ -382,6 +382,56 @@ lista não separam todos os pares. Uma lista ordena nós, mas não consegue expr
 precisa de **uma combinação** específica deles. Medir o coletivo ajudou (32 → 29), mas para chegar perto
 de 22 sem circularidade é preciso outro formato de escolha, não só uma ordem melhor.
 
+### 5.7 Escolher pelo par, e não por uma lista: os "campeões" (D28)
+
+**Como chegamos aos 29, em resumo.** Primeiro demos nota a cada nó **sozinho** e ficamos com os 32 melhores
+(seção 5.5, D25). Depois reordenamos esses 32 pelo que cada um **acrescenta ao grupo** (Shapley e
+insubstituibilidade) e cortamos de novo: 29 nós, ainda com a solução de 13 (seção 5.6, D27). As duas
+etapas produzem listas, e nenhuma lista cabe em 22 nós.
+
+**A ideia nova.** Em vez de uma lista, olhamos cada par de vazamentos separadamente e perguntamos: qual nó
+distingue melhor **este** par? Esse nó é o "campeão" do par. O pool é o conjunto de todos os campeões. Não
+há limiar, folga R, ranking nem sorteio, e cada par é decidido sozinho, então não há circularidade.
+Testamos três versões, mudando quem pode concorrer a campeão: a rede inteira (88 nós), os 32 da seção 5.5
+e os 29 da seção 5.6.
+
+**O problema dos empates.** Alguns nós têm notas iguais em certos pares. Há até grupos de nós que se
+comportam exatamente igual em todos os pares, como 217, 219 e 225: do ponto de vista dos dados, é como se
+fossem o mesmo ponto da rede. Quando há empate, quem fica? Na primeira tentativa isso ficou por conta de
+diferenças minúsculas de arredondamento do computador, e os resultados pareciam ótimos (29 nós na rede
+inteira, 21 dentro dos 29). Com uma regra explícita, a história mudou:
+- **ficar só com o empatado de número menor**: nenhum pool separa todos os pares. Às vezes um par precisa de
+  dois desses nós "gêmeos" juntos, e a regra deixa um deles de fora;
+- **ficar com todos os empatados** (a regra adotada): todos os pools passam a separar todos os pares.
+
+Escolhemos a segunda regra depois de ver o resultado da primeira, e isso está registrado assim no D28.
+
+**Resultado, junto com o sensor melhor (σ = 0,04 m, D26).** O número mínimo de sensores dentro de cada pool
+foi calculado de forma exata (programação inteira), só como auditoria, num notebook separado
+(`00b_comparacao_pools_sensor_Net3`).
+
+| pool | sensor atual (σ = 0,10): nós → mínimo | sensor melhor (σ = 0,04): nós → mínimo |
+|---|---|---|
+| ótimo na rede inteira | 88 → **13** | 88 → **15** |
+| adaptativo (seção 5.2) | 22 → 13 | 22 → 16 |
+| individual (5.5) | 32 → 13 | 70 → 15 |
+| coletivo (5.6) | 29 → 13 | 70 → 15 |
+| campeões na rede inteira | 32 → 13 | 38 → 25 |
+| campeões dentro dos 32 | 27 → 13 | 38 → 25 |
+| **campeões dentro dos 29** | **24 → 13** (23 qubits) | 38 → 25 |
+
+**O que isso quer dizer.**
+- Com o sensor atual, os campeões dentro do pool coletivo dão **24 nós** que ainda contêm a melhor solução
+  de 13. Um desses nós é obrigatório (sem ele algum par fica sem separar) e pode ficar fora do circuito,
+  então são 23 qubits, a um do limite de 22. Mas esse resultado depende da regra de empate, o que o torna
+  frágil.
+- Com o sensor melhor, tudo cresce: há 32 vazamentos detectáveis e 528 pares. O pool individual vai para 70
+  nós e o coletivo não consegue encolhê-lo. Os campeões ficam com 38 nós, mas o melhor que se monta com eles
+  são **25 sensores**, contra 15 possíveis. Com mais vazamentos pequenos, cada campeão é bom no seu par mas
+  ruim como parte de um time.
+- Nos dois cenários, só o pool adaptativo cabe em 22 qubits. Com o sensor melhor ele perde 1 sensor (16
+  contra 15).
+
 ---
 
 ## 6. A QUBO, em detalhe (notebook `01_formulacao_QUBO_Net3`)
@@ -581,19 +631,27 @@ de k.
 | vazamentos detectáveis | 25 | **32** |
 | pares a separar (com o "sem vazamento") | 325 | **528** |
 | sensores no guloso (rede inteira) | 13 | **16** |
+| menor número possível de sensores (cálculo exato, só auditoria) | 13 | **15** |
+| menor número possível dentro do pool de 22 | 13 | **16** |
 | pool de 22 qubits contém solução viável? | sim | sim |
 | pool estático (D25) | 32 nós | **70 nós** |
+| pool coletivo (D27) | 29 nós | **70 nós** (não encolhe) |
+| campeões por par (D28): nós → menor nº de sensores dentro | 32 → 13 | 38 → **25** |
 | Opção A: menor k viável (QAOA / sorteio) | 13 / 13 | 16 / 16 |
 | Opção A: melhor ganho sobre o sorteio | 2,9× | 2,1× |
 | Opção B: viáveis em 2000 amostras (QAOA / sorteio) | 851 / 49 | 10 / 4 |
 | Opção B: menor k viável amostrado | 13 | 17 |
 
 **Leitura.**
-1. **O sensor melhor pede mais sensores, não menos.** Ele torna visíveis 7 vazamentos a mais (inclusive os Grandes 161 e 601), e o objetivo é detectar e separar **todos** os visíveis. O problema cresce (528 pares) e o mínimo conhecido sobe de 13 para 16.
+1. **O sensor melhor pede mais sensores, não menos.** Ele torna visíveis 7 vazamentos a mais (inclusive os Grandes 161 e 601), e o objetivo é detectar e separar **todos** os visíveis. O problema cresce (528 pares) e o mínimo sobe de 13 para **15**. O guloso acha 16: com o sensor melhor ele deixa de ser ótimo (no cenário principal ele era).
 2. **O pool de 22 continua funcionando**, mas o critério estático piora muito (70 nós): reforça que comprimir para poucos qubits exige um critério adaptativo.
 3. **O ganho do QAOA encolhe.** Na Opção A o ganho sobre o sorteio cai. Na Opção B os preços P = 1, 2, 4 tinham sido calibrados para o cenário principal e empurram o QAOA para k ≈ 12–13, abaixo dos 16 necessários; por isso quase nenhuma amostra é viável. Isso **não** quer dizer que a Opção B falha com o sensor melhor: P precisa ser recalibrado quando o número de pares muda. Fica como pendência.
+4. **O pool de 22 perde a melhor resposta.** Dentro dele, o melhor possível são 16 sensores, contra 15 na rede inteira. Como o QAOA só escolhe entre esses 22, ele nunca chegaria a 15. A Opção A chegou a 16, que é o melhor possível dentro do pool. Os pools que ainda contêm a solução de 15 têm 70 nós, muito acima dos 22 qubits.
+5. **Os critérios de pool sem circularidade pioram com o sensor melhor** (seção 5.7, D28). O ranking individual precisa de 70 nós para chegar ao guloso; o coletivo não consegue tirar nenhum nó sem perder qualidade; e os campeões por par ficam com 38 nós, mas a melhor equipe que se monta com eles tem 25 sensores. Com mais pares e vazamentos menores, ser o melhor num par isolado diz pouco sobre ser útil no conjunto.
 
-**Tempo.** Notebook 02: 39 min; notebook 03: 19 min (máquina local, 22 qubits).
+**Tempo.** Notebook 00: ≈ 1 h (as conferências dos pools em 150 ordens ficam lentas com pools de 50–70 nós); notebook 02: 39 min; notebook 03: 19 min (máquina local, 22 qubits).
+
+**Como as execuções ficam separadas.** As duas cadeias usam o mesmo código e só mudam `CENARIO_SENSOR`. O cenário principal grava em `saidas/` e o do sensor melhor em `saidas_melhor/`. Os notebooks 01–03 conferem que leem o `base_net3.pkl` do mesmo cenário. O notebook `00b_comparacao_pools_sensor_Net3` é o único que lê as duas pastas, para comparar os pools e calcular o mínimo exato.
 
 ---
 

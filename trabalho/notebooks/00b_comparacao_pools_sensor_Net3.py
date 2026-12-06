@@ -86,16 +86,11 @@ def obrigatorios(d, nos):
     return [n for n, linha in zip(nos, X) if np.any(total - linha < TAU - 1e-9)]
 
 def pools_do_cenario(B):
-    c = B["campeoes"]
-    return {
-        "adaptativo (D20)": list(B["pool"]),
-        "estático (D25)": list(B["pool_estatico"]),
-        "coletivo (D27)": list(B["pool_coletivo"]),
-        "campeões, rede inteira (D28)": c[("rede inteira", "menor número")],
-        "campeões, dentro do estático (D28)": c[("pool estático (11.1)", "menor número")],
-        "campeões, dentro do coletivo (D28)": c[("pool coletivo (11.2)", "menor número")],
-        "campeões, rede inteira, todos empatados (D28)": c[("rede inteira", "todos os empatados")],
-    }
+    pools = {"adaptativo (D20)": list(B["pool"]), "estático (D25)": list(B["pool_estatico"]),
+             "coletivo (D27)": list(B["pool_coletivo"])}
+    for (escopo, empate), nos in B["campeoes"].items():
+        pools[f"campeões em {escopo}, empate: {empate} (D28)"] = list(nos)
+    return pools
 
 POOLS = {cenario: pools_do_cenario(B) for cenario, B in BASES.items()}
 linhas = []

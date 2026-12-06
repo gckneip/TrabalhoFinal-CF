@@ -969,9 +969,9 @@ posicoes = pd.DataFrame({nome: {n: rk.index(n) + 1 for n in POOL_ESTATICO}
 display(posicoes.loc[diag_pool_estatico].sort_values("individual (11.1)"))
 
 # Pool coletivo: o menor prefixo (entre os dois rankings coletivos e as folgas testadas) que contém
-# uma solução com o mesmo nº de sensores da linha de base em TODAS as ordens testadas.
+# uma solução com no máximo o nº de sensores da linha de base em TODAS as ordens testadas.
 ok = TAB_COLETIVO[(TAB_COLETIVO.ranking != "individual (11.1)")
-                  & (TAB_COLETIVO["sensores (melhor ordem)"] == len(BASELINE_REDE))
+                  & (TAB_COLETIVO["sensores (melhor ordem)"] <= len(BASELINE_REDE))
                   & (TAB_COLETIVO["fração de ordens"] == 1.0)]
 if ok.empty:
     POOL_COLETIVO = POOL_ESTATICO
@@ -1007,9 +1007,11 @@ print("Algum ranking cabe em MAX_QUBITS?",
 #   estático da seção 11.1 (32) e o pool coletivo da seção 11.2 (29).
 # - **Empates**: há nós com notas iguais em alguns pares (há até nós com linhas idênticas, ex.: 217, 219 e
 #   225, que se comportam igual em todos os pares). Sem regra explícita, o desempate fica por conta de
-#   ruído de ponto flutuante. Regra adotada: notas a menos de `TOL_EMPATE` (relativo) do máximo empatam,
-#   e entre os empatados fica o de menor número. Como sensibilidade, reportamos também a variante que
-#   inclui **todos** os empatados.
+#   ruído de ponto flutuante. Notas a menos de `TOL_EMPATE` (relativo) do máximo empatam, e testamos duas
+#   regras: ficar só com o empatado de menor número, ou ficar com **todos** os empatados. A regra adotada
+#   é "todos": nós empatados são intercambiáveis naquele par, então escolher um deles pelo número seria
+#   arbitrário, e nós idênticos às vezes são necessários juntos (D28). Essa escolha foi feita depois de
+#   ver que a regra "menor número" deixa pares sem separar; está registrada assim em D28.
 # - **Nós obrigatórios**: um nó é obrigatório dentro de um pool se, sem ele, algum par não se separa nem
 #   com todos os outros nós do pool juntos. Isso é lógica exata (vale para qualquer solução dentro do
 #   pool), então ele pode ser fixado em 1 fora do circuito, sem ocupar qubit.
@@ -1047,21 +1049,22 @@ for escopo, nos in ESCOPOS_CAMPEOES.items():
 TAB_CAMPEOES = pd.DataFrame(linhas_camp)
 display(TAB_CAMPEOES)
 
-POOL_CAMPEOES = CAMPEOES[("rede inteira", "menor número")]
+POOL_CAMPEOES = CAMPEOES[("rede inteira", "todos os empatados")]   # D28: regra de empate adotada
 quantos = pd.Series([int(np.array(CANDIDATOS)[d_total.values[:, p] >= d_total.values[:, p].max() * (1 - TOL_EMPATE)].min())
                      for p in range(d_total.shape[1])]).value_counts()
 print(f"Pool de campeões (rede inteira): {len(POOL_CAMPEOES)} nós -> {POOL_CAMPEOES}")
-print("Pares vencidos por nó:", quantos.to_dict())
+print("Pares vencidos por nó (empate contado para o de menor número):", quantos.to_dict())
 print("Em comum com o pool coletivo:", len(set(POOL_CAMPEOES) & set(POOL_COLETIVO)),
       "| só nos campeões:", sorted(set(POOL_CAMPEOES) - set(POOL_COLETIVO)))
 
 # %% [markdown]
-# **Leitura (D28).** Com a rede inteira concorrendo, os campeões formam um pool que contém uma solução com
-# o mesmo número de sensores da linha de base, sem nenhum parâmetro. Quando só concorrem nós
-# pré-selecionados (32 ou 29), o pool encolhe, mas a melhor solução dentro dele piora: cada par continua
-# tendo quem o resolva, porém os nós que só valem em combinação (como 113, 143 e 184) perdem para nós
-# melhores individualmente naquele par. Os números exatos estão na tabela acima; a auditoria com o mínimo
-# exato fica no notebook `00b_comparacao_pools_sensor_Net3`, separada da construção (D17).
+# **Leitura (D28).** O critério dos campeões não garante, por construção, que todos os pares fiquem
+# separados: um par cujo melhor nó sozinho não chega ao limiar só se separa se outros campeões ajudarem
+# por acaso. Com a regra "menor número" isso falha em 1 a 3 pares em todos os escopos. Com "todos os
+# empatados", os pools ficam viáveis. Para σ = 0,10 m: rede inteira 32 nós, dentro do estático 27, dentro
+# do coletivo 24 (23 qubits sem o obrigatório), todos contendo uma solução de 13 sensores. Quando só
+# concorrem nós pré-selecionados, o pool encolhe. A auditoria com o mínimo exato e a comparação com
+# σ = 0,04 m ficam no notebook `00b_comparacao_pools_sensor_Net3`, separadas da construção (D17).
 
 # %% [markdown]
 # ## 12. E a setorização? (D12, D20)
