@@ -1,22 +1,29 @@
 FONTE_POOL = 'podado' -> 22 qubits: [15, 143, 217, 219, 225, 215, 231, 249, 253, 255, 209, 213, 211, 50, 259, 257, 263, 184, 113, 131, 129, 127]
 Cenário de sensor: bom (σ = 0.1 m) | guloso: 13 sensores
-   P=1.0 p=1: energia -1.4736 (uniforme +0.0000) | 28 avaliações | 96 s | k esperado 11.16
-   P=1.0 p=2: energia -1.9977 (uniforme +0.0000) | 80 avaliações | 280 s | k esperado 10.41
-   P=2.0 p=1: energia -1.4360 (uniforme +0.0000) | 30 avaliações | 116 s | k esperado 12.25
-   P=2.0 p=2: energia -1.7342 (uniforme +0.0000) | 80 avaliações | 305 s | k esperado 13.02
-   P=4.0 p=1: energia -1.6192 (uniforme +0.0000) | 36 avaliações | 118 s | k esperado 12.86
-   P=4.0 p=2: energia -1.9892 (uniforme +0.0000) | 80 avaliações | 277 s | k esperado 14.20
-                P  p  k_mediano  shots_viaveis  menor_k_viavel  V_mediana
-0             1.0  1       11.0             20              13      11.00
-1             1.0  2       10.0              2              14      11.01
-2             2.0  1       12.0             57              14       7.63
-3             2.0  2       13.0            113              13       3.71
-4             4.0  1       13.0            129              13       5.45
-5             4.0  2       14.0            301              13       2.13
-6  uniforme (p=0)  0       11.0             23              13      19.30
-/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/03_QAOA_opcao_B_Net3.py:241: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+Preços P: [1.0, 2.0, 4.0, 8.0, 16.0] (P calibrado no notebook 01: None)
+Reaproveitando [(1.0, 1), (1.0, 2), (2.0, 1), (2.0, 2), (4.0, 1), (4.0, 2)] de /home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/saidas/pool_podado/qaoa_opcao_B.pkl
+   P=1.0: amostras reaproveitadas
+   P=2.0: amostras reaproveitadas
+   P=4.0: amostras reaproveitadas
+   P=8.0 p=1: energia -1.7520 (uniforme +0.0000) | 33 avaliações | 93 s | k esperado 13.20
+   P=8.0 p=2: energia -2.1978 (uniforme +0.0000) | 80 avaliações | 245 s | k esperado 14.90
+   P=16.0 p=1: energia -1.8163 (uniforme +0.0000) | 26 avaliações | 93 s | k esperado 15.81
+   P=16.0 p=2: energia -2.0336 (uniforme +0.0000) | 80 avaliações | 262 s | k esperado 15.07
+                 P  p  k_mediano  shots_viaveis  menor_k_viavel  V_mediana
+0              1.0  1       11.0             20              13      11.00
+1              1.0  2       10.0              2              14      11.01
+2              2.0  1       12.0             57              14       7.63
+3              2.0  2       13.0            113              13       3.71
+4              4.0  1       13.0            129              13       5.45
+5              4.0  2       14.0            301              13       2.13
+6              8.0  1       13.0            158              13       4.91
+7              8.0  2       15.0            516              14       1.19
+8             16.0  1       16.0            623              14       2.14
+9             16.0  2       15.0            455              14       1.85
+10  uniforme (p=0)  0       11.0             23              13      19.30
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/03_QAOA_opcao_B_Net3.py:273: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
   plt.tight_layout(); plt.savefig(f"{PASTA_FIGURAS}/30_qaoa_opcao_B.png", dpi=100); plt.show()
-Configurações viáveis distintas medidas: 619 | menor k: 13
+Configurações viáveis distintas medidas: 2314 | menor k: 13
      k  ...  execucoes
 0   13  ...          1
 1   13  ...          1
@@ -27,23 +34,28 @@ Configurações viáveis distintas medidas: 619 | menor k: 13
 6   13  ...          1
 7   13  ...          1
 8   13  ...          1
-13  14  ...          2
-9   14  ...          1
+9   13  ...          1
+18  14  ...          2
+50  14  ...          2
 10  14  ...          1
 11  14  ...          1
 12  14  ...          1
+13  14  ...          1
 14  14  ...          1
 15  14  ...          1
 16  14  ...          1
 17  14  ...          1
-18  14  ...          1
-19  14  ...          1
 
 [20 rows x 4 columns]
-Shots viáveis com k = 13 em que cada nó aparece (de 9):
-{15: 9, 143: 9, 127: 9, 129: 9, 131: 9, 113: 9, 263: 8, 253: 7, 219: 6, 217: 6, 249: 6, 215: 5, 209: 5, 213: 5, 184: 5, 255: 3, 225: 2, 211: 2, 50: 2, 257: 1, 231: 0, 259: 0}
+Shots viáveis com k = 13 em que cada nó aparece (de 10):
+{15: 10, 143: 10, 127: 10, 129: 10, 131: 10, 113: 10, 263: 9, 253: 7, 219: 7, 217: 6, 184: 6, 215: 6, 249: 6, 209: 5, 213: 5, 255: 4, 50: 3, 211: 3, 225: 2, 257: 1, 231: 0, 259: 0}
+                              amostra  ...  viaveis_com_menor_k
+0  QAOA, todas as 10 execuções (P, p)  ...                   10
+1       sorteio uniforme, mesmo total  ...                    2
+
+[2 rows x 5 columns]
 Salvo em /home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/saidas/pool_podado/qaoa_opcao_B.pkl
 
-real	14m34,539s
-user	156m58,668s
-sys	0m31,159s
+real	8m34,804s
+user	91m35,125s
+sys	0m18,583s

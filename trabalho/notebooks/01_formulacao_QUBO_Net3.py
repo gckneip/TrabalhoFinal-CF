@@ -9,10 +9,10 @@
 # (22 candidatos × 325 pares de cenários). No cenário de sensor "melhor" (D26), `saidas_melhor/` e 528 pares.
 # A faixa de k estudada é centrada no guloso do notebook 00 (`K_BASE`: 13 no principal, 16 no "melhor").
 #
-# **Fonte do pool (D25, D29, D30).** `FONTE_POOL` escolhe o pool de 22 qubits: "adaptativo" (padrão, D20),
+# **Fonte do pool (D25, D29, D32).** `FONTE_POOL` escolhe o pool de 22 qubits: "adaptativo" (padrão, D20),
 # "estatico" (critério estático reprodutível de D25, maior que 22 nós e só testado por inteiro, sem
 # truncar), "podado" (pool coletivo de D27 podado pela regressão F2, sem circularidade, D29) ou
-# "estatico_complementar" (ranking estático com termo de complementaridade pairwise, D30). Fontes diferentes
+# "estatico_complementar" (ranking estático com termo de complementaridade pairwise, D32). Fontes diferentes
 # da padrão gravam em `saidas/pool_<fonte>/`. Os textos de leitura abaixo descrevem o pool adaptativo; os
 # números do pool podado estão em D29 e nos logs de `saidas/pool_podado/`.
 #
@@ -95,14 +95,14 @@ assert BASE["parametros"].get("CENARIO_SENSOR", "bom") == CENARIO_SENSOR, "base_
 K_BASE = len(BASE["baseline_rede"])   # D26: nº de sensores do guloso clássico (13 com σ = 0,10 m); centra as faixas de k
 print(f"Cenário de sensor: {CENARIO_SENSOR} (σ = {BASE['parametros']['SIGMA_SENSOR']} m) | guloso: {K_BASE} sensores")
 
-# ---------------- Fonte do pool (ver DECISOES.md, D25, D29, D30) ----------------
+# ---------------- Fonte do pool (ver DECISOES.md, D25, D29, D32) ----------------
 # "adaptativo" (padrão, inalterado): pool de 22 por cobertura redundante (D13/D17/D20), mesma família de
 #   algoritmo da resposta final (circularidade fraca, D23 item 5).
 # "estatico": pool sem etapa adaptativa (D24/D25) — maior que MAX_QUBITS, exige mais memória/tempo de
 #   simulação (ver DECISOES.md); só mude para "estatico" com recursos para simular esse nº de qubits.
 # "podado": pool coletivo (D27) podado para MAX_QUBITS nós pela regressão F2 (D29), sem circularidade.
 # "estatico_complementar": pool de 22 por ranking estático + termo de complementaridade pairwise nos pares
-#   difíceis (D30) — cabe no orçamento de qubits sem usar nenhuma etapa adaptativa/sequencial; dentro
+#   difíceis (D32) — cabe no orçamento de qubits sem usar nenhuma etapa adaptativa/sequencial; dentro
 #   dele a linha de base clássica precisa de 14 sensores (1 a mais que o gabarito de 13).
 # A variável FONTE_POOL é definida na configuração de pastas, acima.
 if FONTE_POOL == "adaptativo":
@@ -127,7 +127,8 @@ K_TESTE = list(range(K_BASE - 5, K_BASE + 4))  # D18-A/D26: faixa de k em torno 
 TAM_AMOSTRA = 3000                # D17: configurações aleatórias para ajustar a regressão (≈ 13 × nº de coeficientes)
 TAM_TESTE = 3000                  # configurações aleatórias novas, só para medir a qualidade (validação)
 K_FAIXA_B = (6, 20)               # D18-B: faixa de k das configurações aleatórias da Opção B
-P_PRECOS = [0.25, 0.5, 1.0, 2.0, 4.0]   # D18-B: valores do preço P a varrer
+P_PRECOS = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0]   # D18-B/D30: valores do preço P a varrer (8 e 16 entraram com D30)
+FRACAO_VIAVEL_MIN_P = 0.5         # D30: P calibrado = menor P cujas melhores 1% da F2 têm ao menos essa fração viável
 # D26: só entram os k com configurações distintas suficientes para as duas amostras (com folga de 2×,
 # para a amostragem por rejeição não travar). Com N = 22 isso corta k ≥ 19 (C(22,19) = 1540 < 3000).
 K_TESTE = [k for k in K_TESTE if comb(N, k) >= 2 * max(TAM_AMOSTRA, TAM_TESTE)]
@@ -335,6 +336,12 @@ display(TAB_B.round(3))
 # **Leitura da Opção B na amostra de teste.** Para cada P e cada formulação, pegamos as 1% configurações
 # de menor H_P e olhamos o k típico e a fração viável. Com P pequeno, sensores são "caros" e a solução
 # usa poucos sensores, mas inviáveis. Com P grande, a viabilidade domina.
+#
+# **Calibração de P (D30).** A regra foi fixada antes de rodar: `P_CALIBRADO` é o **menor** P da grade
+# cujas melhores 1% configurações pela F2 (menor H_P na amostra de teste) têm pelo menos
+# `FRACAO_VIAVEL_MIN_P` = 50% de configurações viáveis pela V verdadeira. Usa só a amostra aleatória e a
+# QUBO; o QAOA e o mínimo exato não entram (D17). Se nenhum P da grade atingir a fração, `P_CALIBRADO`
+# fica `None` e o notebook 03 roda só os preços padrão.
 
 # %%
 k_teste = Xt.sum(axis=1)
@@ -356,6 +363,13 @@ for nome, q in QUBOS_B.items():
                        "V_mediana_top1%": float(np.median(vt[top]))})
 TAB_B_P = pd.DataFrame(linhas)
 display(TAB_B_P.round(2))
+
+# D30: calibração de P pela regra fixada antes de rodar
+ok_P = TAB_B_P[(TAB_B_P.formulacao == "F2 regressão topo")
+               & (TAB_B_P["fracao_viavel_top1%"] >= FRACAO_VIAVEL_MIN_P)]
+P_CALIBRADO = float(ok_P.P.min()) if not ok_P.empty else None
+print(f"P calibrado (D30): {P_CALIBRADO} "
+      f"(menor P com >= {FRACAO_VIAVEL_MIN_P:.0%} de viáveis nas melhores 1% da F2)")
 
 # %% [markdown]
 # ## 6. Penalidade de cardinalidade (Opção A) e λ
@@ -428,5 +442,6 @@ with open(os.path.join(PASTA_POOL, "qubos.pkl"), "wb") as f:
                  "opcao_A": QUBOS_A, "opcao_B": QUBOS_B, "calibracao_B": CALIBRACAO_B,
                  "tab_A": TAB_A, "tab_B": TAB_B, "tab_B_P": TAB_B_P,
                  "parametros": {"FONTE_POOL": FONTE_POOL, "K_TESTE": K_TESTE, "TAM_AMOSTRA": TAM_AMOSTRA, "TAM_TESTE": TAM_TESTE,
-                                "K_FAIXA_B": K_FAIXA_B, "P_PRECOS": P_PRECOS}}, f)
+                                "K_FAIXA_B": K_FAIXA_B, "P_PRECOS": P_PRECOS,
+                                "FRACAO_VIAVEL_MIN_P": FRACAO_VIAVEL_MIN_P, "P_CALIBRADO": P_CALIBRADO}}, f)
 print(f"Salvo em {os.path.join(PASTA_POOL, 'qubos.pkl')}")

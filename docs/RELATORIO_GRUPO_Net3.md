@@ -20,8 +20,9 @@ Documento de acompanhamento para o grupo. Vai do início (leitura dos dados) at�
   - Com preço baixo (P = 1), o QAOA mirou poucos sensores (k ≈ 10–11) e ficou **pior** que o sorteio.
   - Com preço alto (P = 4, 2 camadas), produziu **≈17× mais** soluções viáveis que o sorteio (851 contra 49 em 2000 amostras) — o melhor resultado das duas opções.
   - Nenhum método, em nenhuma das duas opções, encontrou solução com 12 sensores.
-- **Ressalva sobre os 22 qubits**: o pool de 22 candidatos não vem de enumeração exaustiva, mas é construído pela **mesma heurística gulosa (adaptativa)** que acha os 13 sensores, só que com uma meta mais folgada — por isso ele **já contém uma solução de 13 por construção** (seção 5.4, D13, D17). Testamos um critério estático (sem etapa adaptativa) para evitar isso, e ele precisa de 32 a 85 nós para ser viável — mais do que cabe em qubits simuláveis (seção 5.5, D24/D25). Então o QAOA (A e B) opera só dentro desse pool adaptativo: ele mostra que consegue **amostrar** a solução de 13 com mais eficiência que um sorteio aleatório no mesmo espaço, mas não é uma confirmação independente, fora desse espaço, de que 13 é o mínimo real entre os 88 candidatos — isso continua sendo só o resultado da heurística clássica (D20). **Atualização (D25)**: o critério estático, embora grande demais para o QAOA, foi reconstruído com código reprodutível e, usado por inteiro (sem truncar em 22), também encontra 13 sensores — uma confirmação clássica **independente** do pool adaptativo, mesmo sem envolver o QAOA. **Atualização (D30)**: acrescentando ao ranking estático um termo de **complementaridade** entre pares de candidatos restrito aos pares mais difíceis, o critério passa a caber em 22 qubits sem nenhuma etapa adaptativa — o primeiro a conseguir isso — com um custo pequeno de qualidade (14 sensores, não 13). Essa variante ainda não alimentou o QAOA nesta entrega (seção 5.6).
-- **Pool de 22 sem circularidade (D29)**: a regressão quadrática, ajustada em configurações sorteadas, aponta os nós redundantes do pool coletivo de 29 (seção 5.6). Cortando os 7 mais redundantes sobram **22 nós que ainda contêm a solução de 13** (confirmado pelo mínimo exato; cortes ao acaso só mantêm o 13 em 19% das vezes). Rodando a QUBO e o QAOA nesse pool, as duas opções encontram soluções de **13 sensores**, e a Opção B produz **13× mais** soluções viáveis que o sorteio (301 contra 23). As soluções medidas são várias e diferentes, sempre com o núcleo 15, 113, 127, 129, 131, 143 (seção 5.8).
+- **Ressalva sobre os 22 qubits**: o pool de 22 candidatos não vem de enumeração exaustiva, mas é construído pela **mesma heurística gulosa (adaptativa)** que acha os 13 sensores, só que com uma meta mais folgada — por isso ele **já contém uma solução de 13 por construção** (seção 5.4, D13, D17). Testamos um critério estático (sem etapa adaptativa) para evitar isso, e ele precisa de 32 a 85 nós para ser viável — mais do que cabe em qubits simuláveis (seção 5.5, D24/D25). Então o QAOA (A e B) opera só dentro desse pool adaptativo: ele mostra que consegue **amostrar** a solução de 13 com mais eficiência que um sorteio aleatório no mesmo espaço, mas não é uma confirmação independente, fora desse espaço, de que 13 é o mínimo real entre os 88 candidatos — isso continua sendo só o resultado da heurística clássica (D20). **Atualização (D25)**: o critério estático, embora grande demais para o QAOA, foi reconstruído com código reprodutível e, usado por inteiro (sem truncar em 22), também encontra 13 sensores — uma confirmação clássica **independente** do pool adaptativo, mesmo sem envolver o QAOA. **Atualização (D32)**: acrescentando ao ranking estático um termo de **complementaridade** entre pares de candidatos restrito aos pares mais difíceis, o critério passa a caber em 22 qubits sem nenhuma etapa adaptativa — o primeiro a conseguir isso — com um custo pequeno de qualidade (14 sensores, não 13). Essa variante ainda não alimentou o QAOA nesta entrega (seção 5.9).
+- **Pool de 22 sem circularidade (D29)**: a regressão quadrática, ajustada em configurações sorteadas, aponta os nós redundantes do pool coletivo de 29 (seção 5.6). Cortando os 7 mais redundantes sobram **22 nós que ainda contêm a solução de 13** (confirmado pelo mínimo exato; cortes ao acaso só mantêm o 13 em 19% das vezes). Rodando a QUBO e o QAOA nesse pool, as duas opções encontram soluções de **13 sensores**, e a Opção B produz **13× mais** soluções viáveis que o sorteio com P = 4 (301 contra 23). Varrendo o preço P até 16 (D30, seção 9.3), P alto dá ainda mais viáveis, mas com mais sensores; somando todas as execuções, o QAOA tem 8× mais viáveis que o acaso com o mesmo total de shots, e 5× mais com 13 sensores. As soluções medidas são várias e diferentes, sempre com o núcleo 15, 113, 127, 129, 131, 143 (seção 5.8).
+- **Notebook de entrega (D31, seção 12)**: `notebooks/pipeline_Net3` roda a pipeline oficial inteira num só notebook, pronto para o Colab (baixa os dados do GitHub e instala o Qiskit): dados → guloso clássico (13) → pool sem circularidade (32 → 29 → 22) → QUBO com k livre → QAOA com varredura de P. Nele, o QAOA também chega a 13 sensores e tem ≈ 10× mais viáveis que o acaso com o mesmo total de shots, mas o 13 aparece só 2 vezes em 20 000 shots: a vantagem no mínimo depende da amostra que ajusta a QUBO.
 
 ---
 
@@ -485,9 +486,14 @@ outro parâmetro. As saídas ficam em `saidas/pool_podado/`, separadas das do po
 - **Opção B (k livre)**: com P = 4 e p = 2, **301 shots viáveis contra 23 do estado uniforme (13×)**, k
   mediano 14, e o menor k viável encontrado é 13, o ótimo. No adaptativo eram 851 contra 49 (17×).
 
+**O preço P (D30).** Os preços P ∈ {1, 2, 4} vinham do pool adaptativo. No pool podado, a tentativa de
+escolher P antes de rodar não selecionou nenhum valor, e varremos também P = 8 e 16. P alto dá muito mais
+configurações viáveis, mas com mais sensores; as soluções de 13 vêm de P entre 1 e 8. Com o mesmo total de
+shots, o QAOA produz 8× mais viáveis que o acaso e 5× mais com 13 sensores (detalhes na seção 9.3).
+
 **Quais nós o QAOA escolheu.** O QAOA não devolve um único conjunto: ele devolve probabilidades, e cada
 shot é uma configuração. Na Opção B, somando as 6 execuções (P ∈ {1, 2, 4}, p ∈ {1, 2}), saíram **9
-configurações viáveis com 13 sensores, todas diferentes**. Seis nós estão em todas: **15, 113, 127, 129,
+configurações viáveis com 13 sensores, todas diferentes** (uma 10ª apareceu depois, com P = 8, D30). Seis nós estão em todas: **15, 113, 127, 129,
 131, 143**. O 263 está em 8 delas e o 253 em 7. Os outros sensores variam dentro de grupos que fazem o
 mesmo papel: 217/219/225 (nós com notas idênticas), 209/211/213/215, 249/253/255, e 50, 184 e 257 avulsos.
 Os nós 231 e 259 não aparecem em nenhuma. Exemplo (P = 4, p = 2): 15, 113, 127, 129, 131, 143, 211, 215,
@@ -506,7 +512,7 @@ não pelo resultado do QAOA); fazer a poda no cenário σ = 0,04 m; e incluir o 
 notebook 00b. Ressalva herdada: o pool de 29 de partida foi escolhido por uma regra que usa o 13 da linha
 de base como alvo (D27).
 
-### 5.9 Complementaridade entre pares de candidatos: o primeiro critério estático viável em 22 qubits (D30)
+### 5.9 Complementaridade entre pares de candidatos: o primeiro critério estático viável em 22 qubits (D32)
 
 A leitura de D24/D25 (seção 5.5) atribuiu o fracasso do ranking estático a **complementaridade**: dois
 sensores medianos que, isoladamente, não separam um par de vazamento difícil, podem separá-lo juntos —
@@ -632,6 +638,49 @@ A penalidade λ(Σx − k)² **não entra no circuito**. O mixer XY nunca sai do
 - **Amostragem**: 2 000 shots do estado final. Cada configuração amostrada é avaliada com a **violação verdadeira** (não a aproximada). Avaliar algumas configurações é barato e não é circular; enumerar todas seria.
 - **Linha de base com o mesmo orçamento**: 2 000 configurações sorteadas uniformemente com o mesmo k. O QAOA só é útil se produzir **mais** configurações viáveis que esse sorteio.
 
+### 7.5 O que sai do circuito, e quem avalia
+
+Vale para as duas opções (A, aqui, e B, seção 9).
+
+**O que sai.** O circuito não devolve "a resposta". Cada execução termina com a medição dos 22 qubits, e
+cada medição devolve uma **sequência de 22 bits**, uma configuração de sensores: o qubit i corresponde ao
+nó `POOL[i]`, 1 = "sensor aqui" e 0 = "sem sensor". Exemplo real (Opção B, pool podado, P = 8):
+
+```
+1111110011001000101011
+```
+
+Lida da direita para a esquerda (ordem little-endian do Qiskit: o último bit é o qubit 0), ela vira os nós
+**15, 50, 113, 127, 129, 131, 143, 184, 211, 215, 219, 255, 263**: 13 sensores, configuração viável.
+
+**Por que são muitas sequências.** Antes da medição, o estado é uma superposição das 2²² ≈ 4 milhões de
+configurações, cada uma com uma probabilidade. Medir **sorteia uma** delas, e o estado se desfaz; para
+outra, roda-se o circuito de novo. Por isso cada ponto dos resultados usa 2 000 medições (*shots*). O papel
+do QAOA é **inclinar** essas probabilidades: no início todas são iguais (o sorteio uniforme), e depois
+das camadas as configurações com H baixo ficam um pouco mais prováveis. "Um pouco" é literal: na Opção B
+com P = 4 e p = 2, as 2 000 medições deram **1 999 configurações diferentes**. O ganho que medimos ("301
+viáveis contra 23 do acaso") é essa inclinação, não uma resposta única.
+
+**Quem avalia: a parte clássica, em dois momentos e com duas réguas.**
+1. **Durante a otimização dos ângulos, com a régua aproximada (QUBO).** O otimizador clássico (COBYLA)
+   testa valores de γ e β e, para cada um, calcula a energia média ⟨H⟩ das configurações que o circuito
+   produz. Fica com os ângulos de menor ⟨H⟩. Aqui a régua é V̂, a aproximação por regressão, porque é ela
+   que o circuito sabe representar.
+2. **Depois da medição, com a régua exata (violação verdadeira).** Com os ângulos escolhidos, o circuito é
+   medido 2 000 vezes. Cada sequência é decodificada em nós e avaliada com a **V verdadeira**, a soma exata
+   do que falta em cada um dos 325 pares. Se V = 0, a configuração é viável. A resposta final é a viável
+   com menos sensores. Como essa régua é a do problema real, o erro da aproximação V̂ não contamina a
+   resposta (D19).
+
+Em resumo: **o quântico sorteia; o clássico ajusta o circuito com a régua aproximada e julga as amostras
+com a régua exata.**
+
+**Diferença entre simulação e hardware.** No simulador (Qiskit Aer, `statevector`) as 4 milhões de
+probabilidades ficam na memória. Isso permite calcular ⟨H⟩ **exatamente** no passo 1 e sortear os shots
+direto dessas probabilidades no passo 2. Num computador quântico real, ⟨H⟩ seria estimada a partir de
+medições (com ruído estatístico e de hardware), e o laço de otimização seria mais ruidoso. A forma da saída
+(sequências de bits) é a mesma.
+
 ---
 
 ## 8. Resultados com 22 qubits
@@ -725,6 +774,74 @@ de k.
    de forma independente, que 13 é o mínimo entre os 88 candidatos. Essa continua sendo uma conjectura da
    heurística clássica (D20), não comprovada por força bruta nem pelo QAOA.
 
+### 9.3 O preço P e a varredura no pool podado (D30)
+
+**O que é P.** P faz parte da **definição** de H = (nº de sensores) + P × V̂/τ. Ele não é otimizado pelo
+QAOA: o QAOA otimiza só os ângulos γ e β, para um H já dado. Se o QAOA pudesse escolher P, escolheria
+P = 0, e aí a melhor resposta seria "nenhum sensor". P é o jeito de transformar a restrição dura do
+problema ("todo par separado") numa **multa** (penalidade): um par totalmente sem separar (V̂/τ = 1)
+custa o mesmo que P sensores.
+
+**O que muda com P.** Cada sensor custa sempre 1 em H; o que cresce com P é a multa pela violação. Um
+sensor a mais compensa quando reduz a violação em mais de 9/P:
+
+| P | um sensor extra compensa se reduzir a violação em mais de | efeito |
+|---|---|---|
+| 1 | 9 (um par inteiro) | sensor "caro": aceita deixar pares mal separados |
+| 4 | 2,25 | intermediário |
+| 16 | 0,56 | sensor "barato": quase qualquer ajuda se paga, e sobram sensores |
+
+P precisa ser alto o bastante para respeitar a restrição, mas não tanto que o número de sensores deixe de
+pesar ou que os erros de V̂ (multiplicados por P) dominem. P não precisa ser potência de 2; a grade dobra
+de valor só para cobrir várias escalas com poucos testes (cada P custa ≈ 5 min no notebook 03).
+
+**Tentativa de escolher P antes de rodar (falhou).** No notebook 01, com a amostra aleatória de teste,
+calcula-se H_P de cada configuração pela QUBO, pegam-se as 1% de menor H_P e olha-se quantas são viáveis
+de verdade. Regra fixada antes: o **menor P com pelo menos 50% de viáveis** nessas 1%. No pool podado:
+
+| P | k típico nas melhores 1% | fração viável |
+|---|---|---|
+| 1 | 10 | 0% |
+| 2 | 12 | 0% |
+| 4 | 14 | 7% |
+| 8 | 15 | 23% |
+| 16 | 16 | 43% |
+
+Nenhum P chegou a 50%, e a regra não foi afrouxada depois de ver o resultado (isso seria ajustar o
+problema olhando a resposta, D17).
+
+**Varredura (adotada).** Rodamos o QAOA com P = 8 e 16, além dos 1, 2 e 4 já rodados (o notebook 03
+reaproveita as amostras gravadas), e ficamos com a configuração viável de **menos sensores** encontrada em
+qualquer execução. Isso é válido porque o critério é a violação verdadeira de cada shot, que se calcula sem
+conhecer a resposta; numa rede nova faríamos o mesmo. Duas condições: comparar com o acaso usando o
+**mesmo total de shots**, e descrever no artigo como "varredura de P", não como "P calibrado a priori".
+
+| P | p | k mediano | viáveis em 2 000 shots | menor k viável |
+|---|---|---|---|---|
+| 1 | 1 / 2 | 11 / 10 | 20 / 2 | 13 / 14 |
+| 2 | 1 / 2 | 12 / 13 | 57 / 113 | 14 / 13 |
+| 4 | 1 / 2 | 13 / 14 | 129 / 301 | 13 / 13 |
+| 8 | 1 / 2 | 13 / 15 | 158 / **516** | **13** / 14 |
+| 16 | 1 / 2 | 16 / 15 | **623** / 455 | 14 / 14 |
+| sorteio uniforme | — | 11 | 23 | 13 |
+
+| mesmo orçamento (20 000 shots) | viáveis | menor k viável | viáveis com 13 sensores |
+|---|---|---|---|
+| QAOA, 10 execuções somadas | 2 374 | 13 | 10 |
+| sorteio uniforme | 288 | 13 | 2 |
+
+**Leitura.**
+1. P alto aumenta muito a taxa de configurações viáveis (P = 16, p = 1: 623 de 2 000, 27× o sorteio), mas
+   o QAOA passa a preferir 14–16 sensores, e com P = 16 nenhuma solução de 13 apareceu.
+2. As soluções de 13 sensores vêm de P entre 1 e 8. A de P = 8 é nova: 15, 50, 113, 127, 129, 131, 143,
+   184, 211, 215, 219, 255, 263 (o mesmo núcleo de 6 nós das outras, seção 5.8).
+3. Não existe um P bom para tudo: P baixo procura poucos sensores; P alto garante viabilidade. A
+   varredura cobre os dois lados.
+4. Com o mesmo orçamento total, o QAOA produz **8× mais** configurações viáveis que o acaso e **5× mais**
+   com o mínimo de 13 sensores (10 contra 2). Os dois chegam ao mesmo mínimo. A vantagem em k = 13 é de
+   poucos shots, então é frágil como evidência estatística.
+5. No pool adaptativo, P = 8 e 16 não foram rodados; a tabela da seção 9.1 continua com P ∈ {1, 2, 4}.
+
 ---
 
 ## 10. Segundo cenário: o melhor sensor do mercado (D26)
@@ -766,16 +883,42 @@ de k.
 
 | arquivo | o que faz |
 |---|---|
-| `notebooks/00_base_Net3.py` / `.ipynb` | leitura e filtragem dos dados, mapa, referência diária, ΔP, matriz A, detectabilidade, formulação do problema, pool adaptativo (22, D13/D20), pool estático reprodutível (32+, D25), pool coletivo (29, D27), campeões (D28), poda por regressão para 22 (D29), pool estático com complementaridade (22, D30), setorização, linha de base gulosa (13); salva `saidas/base_net3.pkl` |
-| `notebooks/01_formulacao_QUBO_Net3.py` / `.ipynb` | formulações F1–F4 ajustadas em amostra aleatória, validação fora da amostra, λ, QUBO → Ising e verificação; interruptor `FONTE_POOL` (D25, D29, D30) escolhe o pool adaptativo, o estático, o podado ou o estático com complementaridade (outras fontes gravam em `saidas/pool_<fonte>/`); salva `saidas/qubos.pkl` |
+| `notebooks/00_base_Net3.py` / `.ipynb` | leitura e filtragem dos dados, mapa, referência diária, ΔP, matriz A, detectabilidade, formulação do problema, pool adaptativo (22, D13/D20), pool estático reprodutível (32+, D25), pool coletivo (29, D27), campeões (D28), poda por regressão para 22 (D29), pool estático com complementaridade (22, D32), setorização, linha de base gulosa (13); salva `saidas/base_net3.pkl` |
+| `notebooks/01_formulacao_QUBO_Net3.py` / `.ipynb` | formulações F1–F4 ajustadas em amostra aleatória, validação fora da amostra, λ, QUBO → Ising e verificação; interruptor `FONTE_POOL` (D25, D29, D32) escolhe o pool adaptativo, o estático, o podado ou o estático com complementaridade (outras fontes gravam em `saidas/pool_<fonte>/`); salva `saidas/qubos.pkl` |
 | `notebooks/02_QAOA_opcao_A_Net3.py` / `.ipynb` | QAOA com Dicke e mixer XY para k = 11–14, amostragem e comparação com o sorteio; salva `saidas/qaoa_opcao_A.pkl` |
-| `notebooks/03_QAOA_opcao_B_Net3.py` / `.ipynb` | Opção B: preço por sensor, mixer R_X, todos os k ao mesmo tempo; varredura de P e amostragem; lista as configurações viáveis medidas e os nós de cada uma; salva `saidas/qaoa_opcao_B.pkl` (com todas as amostras) |
+| `notebooks/03_QAOA_opcao_B_Net3.py` / `.ipynb` | Opção B: preço por sensor, mixer R_X, todos os k ao mesmo tempo; varredura de P (D30) e amostragem; lista as configurações viáveis medidas e os nós de cada uma; salva `saidas/qaoa_opcao_B.pkl` (com todas as amostras) |
 | `notebooks/py2ipynb.py` | converte os `.py` (formato `# %%`) em `.ipynb` para o Colab |
 | `saidas_melhor/` | saídas do cenário de sensor "melhor" (σ = 0,04 m, D26), com os logs de execução |
 | `saidas/pool_podado/` | notebooks 01–03 rodados no pool podado por regressão (D29, `FONTE_POOL = "podado"`): `qubos.pkl`, resultados do QAOA, figuras e logs |
-| [DECISOES.md](DECISOES.md) | registro completo das decisões (D01–D30), com alternativas e evidências |
+| `notebooks/pipeline_Net3.py` / `.ipynb` | **notebook de entrega** (D31): a pipeline oficial inteira, sem `.pkl` intermediários; grava figuras, log e `resultado_pipeline.pkl` em `saidas/pipeline/` |
+| [DECISOES.md](DECISOES.md) | registro completo das decisões (D01–D32), com alternativas e evidências |
 | [PLANO_Net3.md](PLANO_Net3.md) | plano inicial e análise do exemplo do Net1 |
 
-**Como rodar.** No Colab, copie o **conteúdo** da pasta `../trabalho/` (CSV, `net3_inp/`, `notebooks/` e `saidas/`) para `MyDrive/trab_final_net3` e rode os notebooks na ordem 00 → 01 → 02 → 03. Para o cenário do sensor melhor, troque `CENARIO_SENSOR` para `"melhor"` nos quatro notebooks (D26). Para rodar a QUBO e o QAOA no pool podado, troque `FONTE_POOL` para `"podado"` nos notebooks 01, 02 e 03 (D29); as saídas vão para `saidas/pool_podado/`. Localmente, basta Python com qiskit 2.x, qiskit-aer, scipy, pandas e matplotlib, executando a partir de `../trabalho/notebooks/`. A pasta `saidas/` já traz os resultados salvos (`.pkl`) e as figuras, então é possível abrir qualquer notebook sem rodar os anteriores.
+**Como rodar (entrega).** Abra `notebooks/pipeline_Net3.ipynb` no Colab e execute tudo: os dados são baixados do GitHub e o Qiskit é instalado na primeira célula. A varredura completa do QAOA leva ≈ 22 min numa máquina de 12 núcleos (mais no Colab gratuito); `MODO_RAPIDO = True` roda só P ∈ {2, 4, 8}.
+
+**Como rodar (estudos).** No Colab, copie o **conteúdo** da pasta `../trabalho/` (CSV, `net3_inp/`, `notebooks/` e `saidas/`) para `MyDrive/trab_final_net3` e rode os notebooks na ordem 00 → 01 → 02 → 03. Para o cenário do sensor melhor, troque `CENARIO_SENSOR` para `"melhor"` nos quatro notebooks (D26). Para rodar a QUBO e o QAOA no pool podado, troque `FONTE_POOL` para `"podado"` nos notebooks 01, 02 e 03 (D29); as saídas vão para `saidas/pool_podado/`. Localmente, basta Python com qiskit 2.x, qiskit-aer, scipy, pandas e matplotlib, executando a partir de `../trabalho/notebooks/`. A pasta `saidas/` já traz os resultados salvos (`.pkl`) e as figuras, então é possível abrir qualquer notebook sem rodar os anteriores.
 
 **Exemplo do Net1.** O notebook do exemplo não vai neste pacote: ele é material do professor e contém uma chave de API exposta (seção 1).
+
+## 12. O notebook de entrega: a pipeline oficial num só lugar (D31)
+
+Os notebooks 00 a 03 guardam todos os estudos: alternativas descartadas, dois cenários de sensor, quatro formulações de QUBO, duas opções de QAOA e vários pools. Para o avaliador, que vai rodar no Colab, isso é demais. O notebook `notebooks/pipeline_Net3` tem **só o caminho escolhido**, do começo ao fim, sem ler nenhum arquivo intermediário:
+
+1. **Dados**: leitura, episódios, mapa, referência sem ciclo diário, ΔP, matriz A e detectabilidade (seções 2 e 3 deste relatório).
+2. **Algoritmo clássico**: guloso + busca local, 13 sensores (seção 5.3). Serve só para comparação.
+3. **Pool de 22 qubits sem circularidade**: ranking individual (32 nós) → insubstituibilidade (29) → poda por regressão (22), seções 5.5, 5.6 e 5.8. O pool sai idêntico ao do notebook 00.
+4. **QUBO com k livre**: "nº de sensores + P × violação aproximada", sem fixar quantos sensores (seção 9).
+5. **QAOA**: mixer R_X, varredura P ∈ {1, 2, 4, 8, 16}, cada medição julgada pela violação verdadeira (seção 7.5), e comparação com um sorteio do mesmo total de shots.
+
+Ele baixa o CSV e o `Net3.inp` do GitHub, instala o Qiskit se faltar e grava as figuras em `saidas/pipeline/`.
+
+**Resultado da rodada completa** (QAOA em 22 min com 12 núcleos):
+
+| orçamento igual (20 000 shots) | shots viáveis | menor k viável | viáveis com 13 sensores | viáveis com 14 sensores |
+|---|---|---|---|---|
+| QAOA, 10 execuções somadas | 2404 | 13 | 2 | 136 |
+| sorteio uniforme | 249 | 14 | 0 | 32 |
+
+- O QAOA chega aos mesmos 13 sensores do algoritmo clássico e gera ≈ 10× mais configurações viáveis que o acaso.
+- As duas soluções de 13 vieram de P = 2 com 2 camadas e contêm o mesmo núcleo de 6 nós de antes (15, 113, 127, 129, 131, 143).
+- **Ponto de atenção**: com a QUBO do notebook 01, o QAOA mediu 10 shots com 13 sensores, vindos de cinco execuções diferentes; aqui, só 2, de uma execução. O pool é o mesmo; o que muda é a amostra aleatória que ajusta a regressão da QUBO. A vantagem do QAOA no número mínimo de sensores é real, mas pequena e sensível a essa amostra. Já a vantagem em número de viáveis (≈ 10×) se repetiu nas duas rodadas.

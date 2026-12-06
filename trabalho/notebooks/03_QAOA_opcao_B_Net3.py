@@ -32,6 +32,11 @@
 # "podado" (pool coletivo de D27 podado pela regressão F2, sem circularidade, D29). Fontes diferentes da
 # padrão gravam em `saidas/pool_<fonte>/`. Os textos de leitura abaixo descrevem o pool adaptativo; os
 # números do pool podado estão em D29 e nos logs de `saidas/pool_podado/`.
+# **Preços P (D30).** Além de {1, 2, 4}, `PRECOS_EXTRA` = {8, 16} (varredura ampliada: no pool podado a
+# calibração a priori do notebook 01 não selecionou nenhum P). Com `REAPROVEITAR`, as amostras de (P, p) já
+# gravadas nesta pasta são reusadas. A tabela `ORCAMENTO` compara o QAOA somado com um sorteio uniforme do
+# mesmo total de shots.
+#
 # A seção 5 lista as configurações viáveis medidas e os nós de cada uma, e o `qaoa_opcao_B.pkl` guarda
 # todas as amostras (`amostras`, `amostras_uniforme`) e a tabela das viáveis (`configs_viaveis`).
 
@@ -95,7 +100,12 @@ N = len(POOL)
 
 # ---------------- Parâmetros (ver DECISOES.md, D18 e D20) ----------------
 FORMULACAO = "F2 regressão topo"   # D16
-PRECOS = [1.0, 2.0, 4.0]           # D18-B: preços P (notebook 01: P=1 → k≈10; P=2 → k≈13; P=4 → k≈14)
+PRECOS_PADRAO = [1.0, 2.0, 4.0]    # D18-B: preços P (pool adaptativo, notebook 01: P=1 → k≈10; P=2 → k≈13; P=4 → k≈14)
+P_CALIBRADO = QB["parametros"].get("P_CALIBRADO")   # D30: calibrado no notebook 01 pela amostragem (None se não houver)
+PRECOS_EXTRA = [8.0, 16.0]         # D30: varredura ampliada (P maiores: o sensor "pesa" menos que a violação)
+PRECOS = sorted(set(PRECOS_PADRAO + PRECOS_EXTRA + ([P_CALIBRADO] if P_CALIBRADO is not None else [])))
+REAPROVEITAR = True                # D30: reusa as amostras de (P, p) já gravadas em qaoa_opcao_B.pkl desta pasta
+print(f"Preços P: {PRECOS} (P calibrado no notebook 01: {P_CALIBRADO})")
 P_MAX = 2                          # nº máximo de camadas
 SHOTS = 2000
 GRADE = 8
@@ -215,12 +225,32 @@ def resumo(indices):
             "menor_k_viavel": int(k[viav].min()) if viav.any() else None,
             "V_mediana": float(np.median(V)), "_k": k, "_V": V, "_idx": indices}
 
+# D30: amostras de execuções anteriores (mesma pasta, mesma fonte de pool) são reaproveitadas, para não
+# rodar de novo os P já simulados. A tabela é recalculada a partir das próprias amostras (determinístico).
+ANTERIOR = {}
+caminho_anterior = os.path.join(PASTA_POOL, "qaoa_opcao_B.pkl")
+if REAPROVEITAR and os.path.exists(caminho_anterior):
+    with open(caminho_anterior, "rb") as f:
+        _ant = pickle.load(f)
+    if _ant.get("pool") == POOL and "amostras" in _ant:
+        ANTERIOR = _ant
+        print(f"Reaproveitando {sorted(_ant['amostras'])} de {caminho_anterior}")
+
 TABELA, DETALHE = [], {}
-base = resumo(rng.integers(0, 2 ** N, SHOTS).astype(np.uint32))     # sorteio uniforme = p = 0
+if "amostras_uniforme" in ANTERIOR:
+    base = resumo(ANTERIOR["amostras_uniforme"])                     # sorteio uniforme = p = 0 (reaproveitado)
+else:
+    base = resumo(rng.integers(0, 2 ** N, SHOTS).astype(np.uint32))  # sorteio uniforme = p = 0
 for P in PRECOS:
-    res = otimizar_P(P)
-    for p, r in res.items():
-        s = resumo(rng.choice(2 ** N, SHOTS, p=r["prob"] / r["prob"].sum()).astype(np.uint32))
+    if ANTERIOR and all((P, p) in ANTERIOR["amostras"] for p in range(1, P_MAX + 1)):
+        amostras_P = {p: ANTERIOR["amostras"][(P, p)] for p in range(1, P_MAX + 1)}
+        print(f"   P={P}: amostras reaproveitadas")
+    else:
+        res = otimizar_P(P)
+        amostras_P = {p: rng.choice(2 ** N, SHOTS, p=r["prob"] / r["prob"].sum()).astype(np.uint32)
+                      for p, r in res.items()}
+    for p, idx in amostras_P.items():
+        s = resumo(idx)
         DETALHE[(P, p)] = s
         TABELA.append({"P": P, "p": p, "k_mediano": s["k_mediano"], "shots_viaveis": s["shots_viaveis"],
                        "menor_k_viavel": s["menor_k_viavel"], "V_mediana": round(s["V_mediana"], 2)})
@@ -282,9 +312,34 @@ else:
     print(f"Shots viáveis com k = {k_min} em que cada nó aparece (de {int(menores.shots.sum())}):")
     print(freq_nos.sort_values(ascending=False).to_dict())
 
+# %% [markdown]
+# ### Comparação com o acaso usando o mesmo orçamento total (D30)
+#
+# Varrer vários P e ficar com a menor configuração viável encontrada é válido (o critério é a violação
+# verdadeira, D19), mas custa mais shots. A comparação justa é com um sorteio uniforme do **mesmo número
+# total** de configurações: todas as execuções (P, p) somadas.
+
+# %%
+total_shots = SHOTS * len(DETALHE)
+rng_orc = np.random.default_rng(SEMENTE + 1)
+uniforme_total = resumo(rng_orc.integers(0, 2 ** N, total_shots).astype(np.uint32))
+todas = np.concatenate([s["_idx"] for s in DETALHE.values()])
+qaoa_total = resumo(todas)
+ORCAMENTO = pd.DataFrame([
+    {"amostra": f"QAOA, todas as {len(DETALHE)} execuções (P, p)", "shots": total_shots,
+     "shots_viaveis": qaoa_total["shots_viaveis"], "menor_k_viavel": qaoa_total["menor_k_viavel"],
+     "viaveis_com_menor_k": int(((qaoa_total["_V"] <= 1e-9) & (qaoa_total["_k"] == qaoa_total["menor_k_viavel"])).sum())
+                            if qaoa_total["menor_k_viavel"] is not None else 0},
+    {"amostra": "sorteio uniforme, mesmo total", "shots": total_shots,
+     "shots_viaveis": uniforme_total["shots_viaveis"], "menor_k_viavel": uniforme_total["menor_k_viavel"],
+     "viaveis_com_menor_k": int(((uniforme_total["_V"] <= 1e-9) & (uniforme_total["_k"] == uniforme_total["menor_k_viavel"])).sum())
+                            if uniforme_total["menor_k_viavel"] is not None else 0},
+])
+display(ORCAMENTO)
+
 # %%
 with open(os.path.join(PASTA_POOL, "qaoa_opcao_B.pkl"), "wb") as f:
     pickle.dump({"tabela": TAB, "pool": POOL, "configs_viaveis": CONFIGS_VIAVEIS,
                  "amostras": {chave: s["_idx"] for chave, s in DETALHE.items()},
-                 "amostras_uniforme": base["_idx"]}, f)
+                 "amostras_uniforme": base["_idx"], "orcamento": ORCAMENTO}, f)
 print(f"Salvo em {os.path.join(PASTA_POOL, 'qaoa_opcao_B.pkl')}")

@@ -1178,7 +1178,7 @@ else:
 # com o mínimo exato e a comparação com cortes aleatórios estão em D29, separadas da construção (D17).
 
 # %% [markdown]
-# ## 11.5 Complementaridade entre pares difíceis (D30)
+# ## 11.5 Complementaridade entre pares difíceis (D32)
 #
 # O ranking de 11.1 pontua cada nó **isoladamente**, por isso não enxerga **complementaridade**: dois
 # sensores medianos que, sozinhos, não separam um par difícil, mas que juntos o separam. Testamos
