@@ -11,7 +11,7 @@ O ponto de partida é o exemplo do professor para a rede Net1 (`exemplo/Copy_of_
 ## Documentos principais (ler antes de mudar a metodologia)
 
 - [docs/PLANO_Net3.md](docs/PLANO_Net3.md) — o plano original. Seção 1 dissecando o exemplo Net1 e listando os erros dele que não devem ser repetidos; seção 2 com o diagnóstico do Net3 (ciclo diário, vazamentos sobrepostos, nós ruidosos de bomba, degenerescência do maximin); seção 3 com as etapas planejadas. Partes do plano foram superadas por decisões posteriores: quando houver conflito, vale o `DECISOES.md`.
-- [docs/DECISOES.md](docs/DECISOES.md) — registro de **todas** as decisões metodológicas, numeradas D01…D29 (contexto, decisão, porquê, alternativas, evidência, status). É a fonte de verdade e a base da seção de Metodologia do artigo. O código e o markdown dos notebooks citam esses códigos (`# D09: ...`). Ao final há "Decisões ainda pendentes".
+- [docs/DECISOES.md](docs/DECISOES.md) — registro de **todas** as decisões metodológicas, numeradas D01…D30 (contexto, decisão, porquê, alternativas, evidência, status). É a fonte de verdade e a base da seção de Metodologia do artigo. O código e o markdown dos notebooks citam esses códigos (`# D09: ...`). Ao final há "Decisões ainda pendentes".
 - [docs/RELATORIO_GRUPO_Net3.md](docs/RELATORIO_GRUPO_Net3.md) — relatório de acompanhamento para o grupo, em linguagem acessível, com os resultados até as rodadas de 22 qubits. Útil para saber rapidamente o estado atual e os números já obtidos.
 - [docs/DescricaoTrabalho.pdf](docs/DescricaoTrabalho.pdf) — descrição do trabalho.
 - [docs/Planejamento.md](docs/Planejamento.md), [docs/Estudo.md](docs/Estudo.md) — planejamento e notas de estudo do grupo.

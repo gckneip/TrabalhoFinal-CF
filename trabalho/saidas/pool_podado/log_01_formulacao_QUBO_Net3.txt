@@ -1,14 +1,14 @@
 Cenário de sensor: bom (σ = 0.1 m) | guloso: 13 sensores
 FONTE_POOL = 'podado' -> 22 qubits
 22 qubits, 325 pares, τ = 9.0
-k= 8: V na amostra de teste: min    14.7  mediana    55.9  | viáveis na amostra:    0/3000  (0.2 s)
+k= 8: V na amostra de teste: min    14.7  mediana    55.9  | viáveis na amostra:    0/3000  (0.1 s)
 k= 9: V na amostra de teste: min     9.6  mediana    35.4  | viáveis na amostra:    0/3000  (0.2 s)
 k=10: V na amostra de teste: min     6.4  mediana    24.2  | viáveis na amostra:    0/3000  (0.2 s)
 k=11: V na amostra de teste: min     3.1  mediana    17.8  | viáveis na amostra:    0/3000  (0.2 s)
-k=12: V na amostra de teste: min     1.1  mediana    12.4  | viáveis na amostra:    0/3000  (0.5 s)
+k=12: V na amostra de teste: min     1.1  mediana    12.4  | viáveis na amostra:    0/3000  (0.2 s)
 k=13: V na amostra de teste: min     0.0  mediana     8.2  | viáveis na amostra:    5/3000  (0.2 s)
 k=14: V na amostra de teste: min     0.0  mediana     5.3  | viáveis na amostra:   52/3000  (0.2 s)
-k=15: V na amostra de teste: min     0.0  mediana     3.2  | viáveis na amostra:  291/3000  (0.2 s)
+k=15: V na amostra de teste: min     0.0  mediana     3.2  | viáveis na amostra:  291/3000  (0.3 s)
 k=16: V na amostra de teste: min     0.0  mediana     1.8  | viáveis na amostra:  700/3000  (0.2 s)
 formulacao  F1 regressão ponderada  ...  F4 cobertura
 k                                   ...              
@@ -49,7 +49,7 @@ k                                   ...
 16                           139.0  ...         120.0
 
 [9 rows x 4 columns]
-/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/01_formulacao_QUBO_Net3.py:291: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/01_formulacao_QUBO_Net3.py:297: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
   plt.tight_layout(); plt.savefig(f"{PASTA_FIGURAS}/10_qubo_opcao_A.png", dpi=100); plt.show()
                formulacao  spearman  ...  viaveis_na_amostra  viaveis_no_top5%
 0  F1 regressão ponderada     0.888  ...                 592                56
@@ -58,32 +58,37 @@ k                                   ...
 3            F4 cobertura    -0.859  ...                 592                 0
 
 [4 rows x 5 columns]
-                formulacao     P  ...  fracao_viavel_top1%  V_mediana_top1%
-0   F1 regressão ponderada  0.25  ...                 0.00            56.01
-1   F1 regressão ponderada  0.50  ...                 0.00            42.55
-2   F1 regressão ponderada  1.00  ...                 0.00             9.90
-3   F1 regressão ponderada  2.00  ...                 0.00             4.36
-4   F1 regressão ponderada  4.00  ...                 0.03             2.05
-5        F2 regressão topo  0.25  ...                 0.00            55.92
-6        F2 regressão topo  0.50  ...                 0.00            44.70
-7        F2 regressão topo  1.00  ...                 0.00             8.59
-8        F2 regressão topo  2.00  ...                 0.00             3.28
-9        F2 regressão topo  4.00  ...                 0.07             0.87
-10        F3 alvo truncado  0.25  ...                 0.00           210.72
-11        F3 alvo truncado  0.50  ...                 0.00           210.72
-12        F3 alvo truncado  1.00  ...                 0.00           210.72
-13        F3 alvo truncado  2.00  ...                 0.57             0.00
-14        F3 alvo truncado  4.00  ...                 0.57             0.00
-15            F4 cobertura  0.25  ...                 0.00           210.72
-16            F4 cobertura  0.50  ...                 0.00           210.72
-17            F4 cobertura  1.00  ...                 0.00           210.72
-18            F4 cobertura  2.00  ...                 0.57             0.00
-19            F4 cobertura  4.00  ...                 0.57             0.00
+                formulacao      P  ...  fracao_viavel_top1%  V_mediana_top1%
+0   F1 regressão ponderada   0.25  ...                 0.00            56.01
+1   F1 regressão ponderada   0.50  ...                 0.00            42.55
+2   F1 regressão ponderada   1.00  ...                 0.00             9.90
+3   F1 regressão ponderada   2.00  ...                 0.00             4.36
+4   F1 regressão ponderada   4.00  ...                 0.03             2.05
+5   F1 regressão ponderada   8.00  ...                 0.10             0.78
+6   F1 regressão ponderada  16.00  ...                 0.13             0.78
+7        F2 regressão topo   0.25  ...                 0.00            55.92
+8        F2 regressão topo   0.50  ...                 0.00            44.70
+9        F2 regressão topo   1.00  ...                 0.00             8.59
+10       F2 regressão topo   2.00  ...                 0.00             3.28
+11       F2 regressão topo   4.00  ...                 0.07             0.87
+12       F2 regressão topo   8.00  ...                 0.23             0.73
+13       F2 regressão topo  16.00  ...                 0.43             0.25
+14        F3 alvo truncado   0.25  ...                 0.00           210.72
+15        F3 alvo truncado   0.50  ...                 0.00           210.72
+16        F3 alvo truncado   1.00  ...                 0.00           210.72
+17        F3 alvo truncado   2.00  ...                 0.57             0.00
+18        F3 alvo truncado   4.00  ...                 0.57             0.00
+19        F3 alvo truncado   8.00  ...                 0.57             0.00
+20        F3 alvo truncado  16.00  ...                 0.57             0.00
+21            F4 cobertura   0.25  ...                 0.00           210.72
+22            F4 cobertura   0.50  ...                 0.00           210.72
+23            F4 cobertura   1.00  ...                 0.00           210.72
+24            F4 cobertura   2.00  ...                 0.57             0.00
+25            F4 cobertura   4.00  ...                 0.57             0.00
+26            F4 cobertura   8.00  ...                 0.57             0.00
+27            F4 cobertura  16.00  ...                 0.57             0.00
 
-[20 rows x 5 columns]
+[28 rows x 5 columns]
+P calibrado (D30): None (menor P com >= 50% de viáveis nas melhores 1% da F2)
 λ (k=13) = 106.111 | erro máximo QUBO × Ising × direta: 1.59e-11
 Salvo em /home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/saidas/pool_podado/qubos.pkl
-
-real	0m3,177s
-user	0m26,867s
-sys	0m0,285s

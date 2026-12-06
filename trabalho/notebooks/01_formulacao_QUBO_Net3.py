@@ -120,7 +120,8 @@ K_TESTE = list(range(K_BASE - 5, K_BASE + 4))  # D18-A/D26: faixa de k em torno 
 TAM_AMOSTRA = 3000                # D17: configurações aleatórias para ajustar a regressão (≈ 13 × nº de coeficientes)
 TAM_TESTE = 3000                  # configurações aleatórias novas, só para medir a qualidade (validação)
 K_FAIXA_B = (6, 20)               # D18-B: faixa de k das configurações aleatórias da Opção B
-P_PRECOS = [0.25, 0.5, 1.0, 2.0, 4.0]   # D18-B: valores do preço P a varrer
+P_PRECOS = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0]   # D18-B/D30: valores do preço P a varrer (8 e 16 entraram com D30)
+FRACAO_VIAVEL_MIN_P = 0.5         # D30: P calibrado = menor P cujas melhores 1% da F2 têm ao menos essa fração viável
 # D26: só entram os k com configurações distintas suficientes para as duas amostras (com folga de 2×,
 # para a amostragem por rejeição não travar). Com N = 22 isso corta k ≥ 19 (C(22,19) = 1540 < 3000).
 K_TESTE = [k for k in K_TESTE if comb(N, k) >= 2 * max(TAM_AMOSTRA, TAM_TESTE)]
@@ -328,6 +329,12 @@ display(TAB_B.round(3))
 # **Leitura da Opção B na amostra de teste.** Para cada P e cada formulação, pegamos as 1% configurações
 # de menor H_P e olhamos o k típico e a fração viável. Com P pequeno, sensores são "caros" e a solução
 # usa poucos sensores, mas inviáveis. Com P grande, a viabilidade domina.
+#
+# **Calibração de P (D30).** A regra foi fixada antes de rodar: `P_CALIBRADO` é o **menor** P da grade
+# cujas melhores 1% configurações pela F2 (menor H_P na amostra de teste) têm pelo menos
+# `FRACAO_VIAVEL_MIN_P` = 50% de configurações viáveis pela V verdadeira. Usa só a amostra aleatória e a
+# QUBO; o QAOA e o mínimo exato não entram (D17). Se nenhum P da grade atingir a fração, `P_CALIBRADO`
+# fica `None` e o notebook 03 roda só os preços padrão.
 
 # %%
 k_teste = Xt.sum(axis=1)
@@ -349,6 +356,13 @@ for nome, q in QUBOS_B.items():
                        "V_mediana_top1%": float(np.median(vt[top]))})
 TAB_B_P = pd.DataFrame(linhas)
 display(TAB_B_P.round(2))
+
+# D30: calibração de P pela regra fixada antes de rodar
+ok_P = TAB_B_P[(TAB_B_P.formulacao == "F2 regressão topo")
+               & (TAB_B_P["fracao_viavel_top1%"] >= FRACAO_VIAVEL_MIN_P)]
+P_CALIBRADO = float(ok_P.P.min()) if not ok_P.empty else None
+print(f"P calibrado (D30): {P_CALIBRADO} "
+      f"(menor P com >= {FRACAO_VIAVEL_MIN_P:.0%} de viáveis nas melhores 1% da F2)")
 
 # %% [markdown]
 # ## 6. Penalidade de cardinalidade (Opção A) e λ
@@ -421,5 +435,6 @@ with open(os.path.join(PASTA_POOL, "qubos.pkl"), "wb") as f:
                  "opcao_A": QUBOS_A, "opcao_B": QUBOS_B, "calibracao_B": CALIBRACAO_B,
                  "tab_A": TAB_A, "tab_B": TAB_B, "tab_B_P": TAB_B_P,
                  "parametros": {"FONTE_POOL": FONTE_POOL, "K_TESTE": K_TESTE, "TAM_AMOSTRA": TAM_AMOSTRA, "TAM_TESTE": TAM_TESTE,
-                                "K_FAIXA_B": K_FAIXA_B, "P_PRECOS": P_PRECOS}}, f)
+                                "K_FAIXA_B": K_FAIXA_B, "P_PRECOS": P_PRECOS,
+                                "FRACAO_VIAVEL_MIN_P": FRACAO_VIAVEL_MIN_P, "P_CALIBRADO": P_CALIBRADO}}, f)
 print(f"Salvo em {os.path.join(PASTA_POOL, 'qubos.pkl')}")

@@ -618,8 +618,43 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
   - **Opção B (notebook 03, ≈ 15 min)**: o melhor caso continua sendo P = 4, p = 2: **301 shots viáveis contra 23 do estado uniforme (13×)**, k mediano 14, menor k viável 13 (o ótimo). No pool adaptativo eram 851 contra 49 (17×), k mediano 15. Com P = 2, p = 2: 113 contra 23 (adaptativo 326 contra 49).
   - **Nós escolhidos (Opção B)**: o notebook 03 passou a gravar as configurações medidas (`amostras`, `amostras_uniforme`) e a tabela das viáveis (`configs_viaveis`, com os nós de cada uma) em `qaoa_opcao_B.pkl`, e lista as viáveis e a frequência de cada nó (seção 5). A reexecução reproduziu a tabela acima. Nas 6 execuções (P, p), o QAOA mediu **9 configurações viáveis com 13 sensores, todas diferentes** (1 shot cada). Seis nós estão em todas as 9: **15, 113, 127, 129, 131, 143**; 263 está em 8 e 253 em 7. Os outros 5 sensores variam entre grupos de nós equivalentes (217/219/225, que têm linhas idênticas em `d`; 209/211/213/215; 249/253/255; 50, 184, 257). Ou seja: o problema tem muitas soluções ótimas com um núcleo fixo de 6 nós, e o QAOA encontra várias delas, sem preferir uma. Exemplo (P = 4, p = 2): 15, 113, 127, 129, 131, 143, 211, 215, 217, 225, 249, 255, 263.
   - **Leitura**: no pool sem circularidade, a cadeia QUBO → QAOA funciona: as duas opções encontram a solução ótima de 13 sensores e a Opção B amplifica as configurações viáveis 13 vezes sobre o acaso. Os números absolutos são menores que no pool adaptativo porque o problema é mais difícil (menos soluções viáveis), não porque a QUBO seja pior. Essa comparação é a mais honesta das duas: o pool adaptativo "facilita" o problema por ter sido construído com a mesma lógica gulosa da resposta (D23, item 5).
-  - **O que não foi ajustado**: os preços P da Opção B foram calibrados para o pool adaptativo. No notebook 01, com P = 4, só 7% das melhores 1% configurações da amostra são viáveis no pool podado (27% no adaptativo), então P maiores podem ajudar. Pela regra de D17, um P novo deve ser escolhido pela amostragem do notebook 01, não pelo resultado do QAOA.
+  - **O que não foi ajustado** (resolvido em D30 por varredura de P): os preços P da Opção B foram calibrados para o pool adaptativo. No notebook 01, com P = 4, só 7% das melhores 1% configurações da amostra são viáveis no pool podado (27% no adaptativo), então P maiores podem ajudar. Pela regra de D17, um P novo deve ser escolhido pela amostragem do notebook 01, não pelo resultado do QAOA.
 - **Status**: adotada como critério de redução para 22 nós sem circularidade no cenário principal. É o primeiro pool sem circularidade que cabe em `MAX_QUBITS` e contém a solução de 13 sensores, e a cadeia 01–03 já rodou nele. O pool adaptativo continua sendo o padrão dos notebooks 01–03 (`FONTE_POOL = "adaptativo"`); qual dos dois vira o resultado principal do artigo fica para decidir.
+
+---
+
+## D30 — Preço P da Opção B no pool podado: calibração a priori (falhou) e varredura ampliada
+
+- **Contexto**: os preços P ∈ {1, 2, 4} da Opção B foram escolhidos para o pool adaptativo. No pool podado (D29), a amostragem do notebook 01 indicava que P = 4 ainda era baixo: só 7% das melhores 1% configurações pela F2 eram viáveis (27% no adaptativo). P não é otimizado pelo QAOA (o QAOA otimiza só os ângulos γ, β): ele faz parte da definição de H = k + P·V̂/τ e é o tamanho da multa pela violação, então é escolhido por nós.
+- **Tentativa 1 — calibração a priori (regra fixada antes de rodar)**: no notebook 01, grade de P ampliada para {0,25; 0,5; 1; 2; 4; 8; 16} e `P_CALIBRADO` = o **menor** P cujas melhores 1% configurações da amostra de teste (menor H_P pela F2) têm pelo menos `FRACAO_VIAVEL_MIN_P` = 50% de viáveis pela V verdadeira. Usa só a amostra aleatória e a QUBO (D17).
+  - **Resultado no pool podado**: nenhum P atinge 50% (P = 4: 7%, k típico 14; P = 8: 23%, k 15; P = 16: 43%, k 16), então `P_CALIBRADO = None`. A regra **não** foi afrouxada depois de ver o resultado. A tabela também mostra o custo de P alto: o k típico das configurações preferidas sobe junto com a viabilidade.
+- **Tentativa 2 — varredura com seleção pela violação verdadeira (adotada)**: rodar o QAOA com vários P e ficar com a configuração viável de **menos sensores** encontrada em qualquer execução. É válido porque o critério é a V verdadeira de cada shot (D19), que se calcula para qualquer configuração sem conhecer a resposta. O que D17 proíbe é escolher P porque ele chegou ao 13 já conhecido. Duas condições:
+  1. **Mesmo orçamento**: a comparação com o acaso usa um sorteio uniforme com o **mesmo total** de shots de todas as execuções somadas.
+  2. **Transparência**: no artigo, isto é "varredura de P", não "P calibrado a priori".
+- **Decisão**: `PRECOS_EXTRA = [8, 16]` no notebook 03, além de {1, 2, 4}. Com `REAPROVEITAR = True`, o 03 reusa as amostras de (P, p) já gravadas em `qaoa_opcao_B.pkl` da mesma pasta e simula só os P novos; a tabela é recalculada a partir das amostras. O 03 ganhou a tabela `ORCAMENTO` (QAOA somado × sorteio uniforme de mesmo total, `rng` separado com semente `SEMENTE + 1`).
+- **Resultado (pool podado, σ = 0,10 m; P = 8 e 16 em ≈ 9 min)**:
+
+  | P | p | k mediano | shots viáveis (de 2000) | menor k viável |
+  |---|---|---|---|---|
+  | 1 | 1 / 2 | 11 / 10 | 20 / 2 | 13 / 14 |
+  | 2 | 1 / 2 | 12 / 13 | 57 / 113 | 14 / 13 |
+  | 4 | 1 / 2 | 13 / 14 | 129 / 301 | 13 / 13 |
+  | 8 | 1 / 2 | 13 / 15 | 158 / **516** | **13** / 14 |
+  | 16 | 1 / 2 | 16 / 15 | **623** / 455 | 14 / 14 |
+  | uniforme | — | 11 | 23 | 13 |
+
+  | orçamento igual (20 000 shots) | shots viáveis | menor k viável | shots viáveis com k = 13 |
+  |---|---|---|---|
+  | QAOA, 10 execuções somadas | 2374 | 13 | 10 |
+  | sorteio uniforme | 288 | 13 | 2 |
+
+- **Leitura**:
+  - P alto aumenta muito a fração de shots viáveis (P = 16, p = 1: 623 de 2000, 27× o uniforme), mas o QAOA passa a preferir 14–16 sensores, e nenhuma execução com P = 16 encontrou 13.
+  - As soluções com 13 sensores vêm de P entre 1 e 8. A nova é de P = 8, p = 1 (15, 50, 113, 127, 129, 131, 143, 184, 211, 215, 219, 255, 263), com o mesmo núcleo de 6 nós de D29.
+  - Com o mesmo orçamento total, o QAOA produz **8× mais** shots viáveis que o acaso e **5× mais** shots viáveis com o mínimo de 13 sensores (10 contra 2). Os dois chegam ao mesmo menor k (13).
+  - Não existe um único P bom para tudo: P baixo explora poucos sensores (encontra 13, com poucos viáveis); P alto garante viabilidade com sensores sobrando. A varredura cobre os dois lados.
+- **Limitações**: a varredura multiplica o custo (10 execuções); a vantagem sobre o acaso em k = 13 é de poucos shots (10 contra 2), estatisticamente frágil; a regra a priori dos 50% foi definida antes e falhou, e não foi testada outra regra a priori. No pool adaptativo, P = 8 e 16 não foram rodados (`saidas/` continua com P ∈ {1, 2, 4}).
+- **Status**: adotada para o pool podado. `P_CALIBRADO` continua sendo calculado no notebook 01 e entra na grade do 03 quando existir.
 
 ---
 
@@ -634,5 +669,5 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
 - Formatos além do "prefixo de uma lista fixa" para chegar a ~22 sem circularidade (D27, D28; **resolvido para σ = 0,10 m pela poda por regressão, D29**): a escolha por par (campeões, D28) chega a 24 nós com σ = 0,1, mas depende da regra de empate e falha com σ = 0,04. A cobertura local por par (adicionar o 2º, 3º… melhor nó de cada par até ele atingir τ, viável por construção) foi testada só em protótipo: 38 nós na rede inteira e 29 dentro do pool de 32, com 13 sensores, sem regra de empate explícita. Cortes por dominância não reduzem nada (nenhum nó dominado no pool de 32 nem na rede inteira).
 - Varrer R mais fino entre 1,25 e 1,50 no critério estático (D25), para localizar com mais precisão onde a qualidade (recuperar 13) começa a se sustentar.
 - Poda por regressão (D29) no cenário σ = 0,04 m (pool coletivo de 70 nós) e inclusão do pool podado na auditoria do notebook 00b.
-- Pool principal do artigo: adaptativo (D20) ou podado (D29). E, no podado, recalibrar P da Opção B pela amostragem do notebook 01 (D17) e decidir se vale aumentar os shots da Opção A com k = 13 (viáveis ≈ 0,1%).
+- Pool principal do artigo: adaptativo (D20) ou podado (D29). No podado, decidir se vale aumentar os shots da Opção A com k = 13 (viáveis ≈ 0,1%). A calibração a priori de P falhou e foi substituída por varredura (D30).
 - Recalibrar os preços P da Opção B no cenário "melhor" (D26): com 528 pares, P ∈ {1, 2, 4} leva o QAOA a k ≈ 12–13, abaixo do mínimo viável (16). Testar P maiores (8, 16), escolhidos pela amostragem clássica do notebook 01 e não pelo resultado do QAOA (D17).
