@@ -13,6 +13,14 @@
 # 5. **Amostragem** (shots) do estado final e avaliação de cada configuração amostrada com a violação
 #    **verdadeira** (D19).
 #
+# **Cenário de sensor (D26).** A faixa de k é centrada no guloso do notebook 00 (`K_BASE`): k = 11–14 no
+# cenário principal (σ = 0,10 m, guloso com 13) e k = 14–17 no cenário "melhor" (σ = 0,04 m, guloso com 16).
+#
+# **Fonte do pool (D25, D29).** `FONTE_POOL` escolhe o pool de 22 qubits: "adaptativo" (padrão, D20) ou
+# "podado" (pool coletivo de D27 podado pela regressão F2, sem circularidade, D29). Fontes diferentes da
+# padrão gravam em `saidas/pool_<fonte>/`. Os textos de leitura abaixo descrevem o pool adaptativo; os
+# números do pool podado estão em D29 e nos logs de `saidas/pool_podado/`.
+#
 # **Sem gabarito (D17, D19).** Nada aqui enumera as configurações. A qualidade do QAOA é medida contra
 # uma linha de base com **o mesmo orçamento**: sortear o mesmo número de configurações ao acaso. A
 # heurística gulosa clássica (13 sensores, notebook 00) aparece só na comparação final.
@@ -49,19 +57,42 @@ if EM_COLAB:
     PASTA_PROJETO = "/content/drive/MyDrive/trab_final_net3"
 else:
     PASTA_PROJETO = os.path.abspath("..") if os.path.basename(os.getcwd()) == "notebooks" else os.getcwd()
-PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas")
+# ---------------- Cenário de sensor (ver DECISOES.md, D26) ----------------
+# "bom" (principal): σ = 0,10 m, saídas em saidas/. "melhor": σ = 0,04 m (melhor exatidão de mercado
+# encontrada, ±0,04% FS em 0–10 bar), saídas em saidas_melhor/. Pode ser trocado aqui ou pela variável de
+# ambiente CENARIO_SENSOR. Os notebooks 00–03 precisam usar o mesmo cenário.
+CENARIOS_SENSOR = {"bom": 0.10, "melhor": 0.04}
+CENARIO_SENSOR = os.environ.get("CENARIO_SENSOR", "bom")
+if CENARIO_SENSOR not in CENARIOS_SENSOR:
+    raise ValueError(f"CENARIO_SENSOR desconhecido: {CENARIO_SENSOR!r}")
+PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas" if CENARIO_SENSOR == "bom" else f"saidas_{CENARIO_SENSOR}")
 PASTA_FIGURAS = os.path.join(PASTA_SAIDAS, "figuras")
+# ---------------- Fonte do pool (ver DECISOES.md, D25 e D29) ----------------
+# "adaptativo" (padrão): pool de 22 de D20, saídas em PASTA_SAIDAS (comportamento original).
+# Outras fontes ("estatico", "podado") gravam qubos.pkl, os resultados do QAOA e as figuras numa subpasta
+# pool_<fonte>/, para não sobrescrever os resultados do pool adaptativo. Os notebooks 01–03 precisam usar a
+# mesma fonte; pode ser trocada aqui ou pela variável de ambiente FONTE_POOL.
+FONTE_POOL = os.environ.get("FONTE_POOL", "adaptativo")
+PASTA_POOL = PASTA_SAIDAS if FONTE_POOL == "adaptativo" else os.path.join(PASTA_SAIDAS, f"pool_{FONTE_POOL}")
+PASTA_FIGURAS = os.path.join(PASTA_POOL, "figuras")
+os.makedirs(PASTA_FIGURAS, exist_ok=True)
 
-with open(os.path.join(PASTA_SAIDAS, "qubos.pkl"), "rb") as f:
+with open(os.path.join(PASTA_POOL, "qubos.pkl"), "rb") as f:
     QB = pickle.load(f)
 with open(os.path.join(PASTA_SAIDAS, "base_net3.pkl"), "rb") as f:
     BASE = pickle.load(f)
 POOL, M, TAU = QB["pool"], QB["M"], QB["tau"]
+assert QB["parametros"].get("FONTE_POOL", "adaptativo") == FONTE_POOL, "qubos.pkl é de outra fonte de pool (D29)"
+print(f"FONTE_POOL = {FONTE_POOL!r} -> {len(POOL)} qubits: {POOL}")
+
+assert BASE["parametros"].get("CENARIO_SENSOR", "bom") == CENARIO_SENSOR, "base_net3.pkl é de outro cenário de sensor (D26)"
+K_BASE = len(BASE["baseline_rede"])   # D26: nº de sensores do guloso clássico (13 com σ = 0,10 m); centra as faixas de k
+print(f"Cenário de sensor: {CENARIO_SENSOR} (σ = {BASE['parametros']['SIGMA_SENSOR']} m) | guloso: {K_BASE} sensores")
 N = len(POOL)
 
 # ---------------- Parâmetros (ver DECISOES.md, D21) ----------------
 FORMULACAO = "F2 regressão topo"   # D16
-K_FAIXA = [11, 12, 13, 14]         # D21: em torno do guloso (13); 11 e 12 testam se o QAOA vai além dele
+K_FAIXA = list(range(K_BASE - 2, K_BASE + 2))  # D21/D26: em torno do guloso (11–14 quando K_BASE = 13); os 2 menores testam se o QAOA vai além dele
 P_MAX = 2                          # D21: nº máximo de camadas QAOA
 SHOTS = 2000                       # D19: orçamento de amostras (o mesmo da linha de base aleatória)
 GRADE = 8                          # D21: grade GRADE × GRADE de (γ, β) para escolher o ponto inicial em p = 1
@@ -132,7 +163,7 @@ def sparse_pauli(h, J):
                 p = ["I"] * N; p[N - 1 - i] = "Z"; p[N - 1 - j] = "Z"; termos.append(("".join(p), J[i, j]))
     return SparsePauliOp.from_list(termos)
 
-k_ver = 13
+k_ver = K_BASE
 h, J, esc = ising_de_k(k_ver)
 E = diagonal_energia(h, J)
 op = sparse_pauli(h, J)
@@ -337,7 +368,7 @@ for p in range(1, P_MAX + 1):
 axs[0].plot(TAB[TAB.p == 1].k, TAB[TAB.p == 1].aleat_shots_viaveis / SHOTS, marker="x", ls="--", label="sorteio uniforme")
 axs[0].set_xlabel("k"); axs[0].set_ylabel("fração de amostras viáveis (V = 0)"); axs[0].set_yscale("symlog", linthresh=1e-3)
 axs[0].set_title("Opção A: amostras viáveis × k"); axs[0].legend(); axs[0].grid(alpha=0.3)
-k_ex = 13 if 13 in K_FAIXA else K_FAIXA[-1]
+k_ex = K_BASE if K_BASE in K_FAIXA else K_FAIXA[-1]
 d = DETALHE[(k_ex, P_MAX)]
 axs[1].hist(d["aleatorio"]["_V"], bins=40, alpha=0.6, label="sorteio uniforme", density=True)
 axs[1].hist(d["qaoa"]["_V"], bins=40, alpha=0.6, label=f"QAOA p={P_MAX}", density=True)
@@ -346,7 +377,9 @@ axs[1].legend(); axs[1].grid(alpha=0.3)
 plt.tight_layout(); plt.savefig(f"{PASTA_FIGURAS}/20_qaoa_opcao_A.png", dpi=100); plt.show()
 
 # %% [markdown]
-# ## 7. Mixer em cadeia × anel (k = 13, p = 1)
+# ## 7. Mixer em cadeia × anel (k = `K_BASE`, p = 1)
+#
+# `K_BASE` é o número de sensores do guloso do notebook 00: 13 no cenário principal, 16 no "melhor" (D26).
 #
 # O exemplo do Net1 adotou a cadeia. Com 22 qubits, a cadeia leva muitas camadas para mover um sensor de
 # uma ponta à outra; o anel encurta esse caminho. Comparamos a energia ótima e as amostras viáveis.
@@ -354,7 +387,7 @@ plt.tight_layout(); plt.savefig(f"{PASTA_FIGURAS}/20_qaoa_opcao_A.png", dpi=100)
 # %%
 comp = []
 for mixer in ["cadeia", "anel"]:
-    res, _ = otimizar_k(13, mixer=mixer, p_max=1, log=False)
+    res, _ = otimizar_k(K_BASE, mixer=mixer, p_max=1, log=False)
     q = resumo_amostra(sortear_qaoa(res[1]["prob"], SHOTS))
     comp.append({"mixer": mixer, "energia": round(res[1]["energia"], 4), "shots_viaveis": q["shots_viaveis"],
                  "V_mediana": round(q["V_mediana"], 2)})
@@ -364,7 +397,7 @@ display(pd.DataFrame(comp))
 # ## 8. Salvar
 
 # %%
-with open(os.path.join(PASTA_SAIDAS, "qaoa_opcao_A.pkl"), "wb") as f:
+with open(os.path.join(PASTA_POOL, "qaoa_opcao_A.pkl"), "wb") as f:
     pickle.dump({"tabela": TAB, "k_qaoa": K_QAOA, "angulos": {kp: d["angulos"] for kp, d in DETALHE.items()},
                  "comparacao_mixer": comp}, f)
-print("Salvo em saidas/qaoa_opcao_A.pkl")
+print(f"Salvo em {os.path.join(PASTA_POOL, 'qaoa_opcao_A.pkl')}")

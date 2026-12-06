@@ -1,0 +1,18 @@
+Cenário de sensor: melhor (σ = 0.04 m) | guloso: 16 sensores
+   P=1.0 p=1: energia -1.1311 (uniforme +0.0000) | 36 avaliações | 154 s | k esperado 11.10
+   P=1.0 p=2: energia -1.5958 (uniforme +0.0000) | 80 avaliações | 374 s | k esperado 9.66
+   P=2.0 p=1: energia -1.0706 (uniforme +0.0000) | 42 avaliações | 159 s | k esperado 12.10
+   P=2.0 p=2: energia -1.2570 (uniforme +0.0000) | 80 avaliações | 370 s | k esperado 12.22
+   P=4.0 p=1: energia -1.1530 (uniforme +0.0000) | 46 avaliações | 159 s | k esperado 12.60
+   P=4.0 p=2: energia -1.3262 (uniforme +0.0000) | 80 avaliações | 370 s | k esperado 13.06
+                P  p  k_mediano  shots_viaveis  menor_k_viavel  V_mediana
+0             1.0  1       11.0              0             NaN       9.41
+1             1.0  2       10.0              0             NaN      10.09
+2             2.0  1       12.0              3            17.0       7.50
+3             2.0  2       12.0              3            17.0       5.98
+4             4.0  1       13.0              2            17.0       6.16
+5             4.0  2       13.0             10            17.0       4.79
+6  uniforme (p=0)  0       11.0              4            17.0      22.17
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/03_QAOA_opcao_B_Net3.py:225: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.tight_layout(); plt.savefig(f"{PASTA_FIGURAS}/30_qaoa_opcao_B.png", dpi=100); plt.show()
+Salvo em saidas/qaoa_opcao_B.pkl

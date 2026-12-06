@@ -1,0 +1,66 @@
+FONTE_POOL = 'podado' -> 22 qubits: [15, 143, 217, 219, 225, 215, 231, 249, 253, 255, 209, 213, 211, 50, 259, 257, 263, 184, 113, 131, 129, 127]
+Cenário de sensor: bom (σ = 0.1 m) | guloso: 13 sensores
+22 qubits | faixa de k: [11, 12, 13, 14] | p até 2 | 2000 shots
+diagonal × Qiskit: diferença máxima 0.0
+correlação diagonal × QUBO F2: 1.0
+Estrutura de uma camada (5 qubits; o 1º bloco representa a preparação do estado inicial):
+     ┌───┐ ░ ┌─────────┐                                                                                                     ░ ┌───────────┐┌───────────┐                                       »
+q_0: ┤ H ├─░─┤ Rz(0.1) ├─■─────────■─────────■───────────────────■───────────────────────────────────────────────────────────░─┤0          ├┤0          ├───────────────────────────────────────»
+     ├───┤ ░ ├─────────┤ │ZZ(0.1)  │         │                   │                                                           ░ │  Rxx(0.2) ││  Ryy(0.2) │┌───────────┐┌───────────┐             »
+q_1: ┤ H ├─░─┤ Rz(0.1) ├─■─────────┼─────────┼─────────■─────────┼─────────■─────────■───────────────────────────────────────░─┤1          ├┤1          ├┤0          ├┤0          ├─────────────»
+     ├───┤ ░ ├─────────┤           │ZZ(0.1)  │         │ZZ(0.1)  │         │         │                                       ░ └───────────┘└───────────┘│  Rxx(0.2) ││  Ryy(0.2) │┌───────────┐»
+q_2: ┤ H ├─░─┤ Rz(0.1) ├───────────■─────────┼─────────■─────────┼─────────┼─────────┼─────────■─────────■───────────────────░───────────────────────────┤1          ├┤1          ├┤0          ├»
+     ├───┤ ░ ├─────────┤                     │ZZ(0.1)            │         │ZZ(0.1)  │         │ZZ(0.1)  │                   ░                           └───────────┘└───────────┘│  Rxx(0.2) │»
+q_3: ┤ H ├─░─┤ Rz(0.1) ├─────────────────────■───────────────────┼─────────■─────────┼─────────■─────────┼─────────■─────────░─────────────────────────────────────────────────────┤1          ├»
+     ├───┤ ░ ├─────────┤                                         │ZZ(0.1)            │ZZ(0.1)            │ZZ(0.1)  │ZZ(0.1)  ░                                                     └───────────┘»
+q_4: ┤ H ├─░─┤ Rz(0.1) ├─────────────────────────────────────────■───────────────────■───────────────────■─────────■─────────░──────────────────────────────────────────────────────────────────»
+     └───┘ ░ └─────────┘                                                                                                     ░                                                                  »
+«                                            
+«q_0: ───────────────────────────────────────
+«                                            
+«q_1: ───────────────────────────────────────
+«     ┌───────────┐                          
+«q_2: ┤0          ├──────────────────────────
+«     │  Ryy(0.2) │┌───────────┐┌───────────┐
+«q_3: ┤1          ├┤0          ├┤0          ├
+«     └───────────┘│  Rxx(0.2) ││  Ryy(0.2) │
+«q_4: ─────────────┤1          ├┤1          ├
+«                  └───────────┘└───────────┘
+Probabilidade em configurações com k=13 sensores: 1.000000000000
+k = 11: C(22,11) = 705432 configurações válidas
+   k=11 p=1: energia -0.6848 (uniforme -0.1630) | 31 avaliações | 115 s acumulados
+   k=11 p=2: energia -0.7980 (uniforme -0.1630) | 80 avaliações | 287 s acumulados
+k = 12: C(22,12) = 646646 configurações válidas
+   k=12 p=1: energia -0.1528 (uniforme +0.3193) | 41 avaliações | 123 s acumulados
+   k=12 p=2: energia -0.3537 (uniforme +0.3193) | 80 avaliações | 293 s acumulados
+k = 13: C(22,13) = 497420 configurações válidas
+   k=13 p=1: energia +0.0995 (uniforme +0.5141) | 33 avaliações | 115 s acumulados
+   k=13 p=2: energia -0.0764 (uniforme +0.5141) | 80 avaliações | 281 s acumulados
+k = 14: C(22,14) = 319770 configurações válidas
+   k=14 p=1: energia +0.2065 (uniforme +0.5507) | 34 avaliações | 114 s acumulados
+   k=14 p=2: energia +0.0270 (uniforme +0.5507) | 80 avaliações | 281 s acumulados
+    k  p  energia  ...  aleat_V_min  aleat_V_mediana  amplificacao_viaveis
+0  11  1  -0.6848  ...         3.12            17.17                   NaN
+1  11  2  -0.7980  ...         3.12            17.17                   NaN
+2  12  1  -0.1528  ...         0.97            11.95                   NaN
+3  12  2  -0.3537  ...         0.97            11.95                   NaN
+4  13  1   0.0995  ...         0.00             8.47                   1.0
+5  13  2  -0.0764  ...         0.00             8.47                   1.0
+6  14  1   0.2065  ...         0.00             5.22                   1.6
+7  14  2   0.0270  ...         0.00             5.22                   2.1
+
+[8 rows x 12 columns]
+Menor k com configuração viável encontrada pelo QAOA: 13
+Menor k com configuração viável no sorteio aleatório (mesmo orçamento): 13
+Heurística gulosa clássica (notebook 00): 13 sensores
+Exemplo de solução viável com 13 sensores: [15, 113, 127, 129, 131, 143, 184, 213, 219, 225, 249, 253, 263]
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/02_QAOA_opcao_A_Net3.py:372: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.tight_layout(); plt.savefig(f"{PASTA_FIGURAS}/20_qaoa_opcao_A.png", dpi=100); plt.show()
+    mixer  energia  shots_viaveis  V_mediana
+0  cadeia   0.0995              3       7.67
+1    anel   0.1123              2       7.20
+Salvo em /home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/saidas/pool_podado/qaoa_opcao_A.pkl
+
+real	23m47,669s
+user	197m53,073s
+sys	4m59,434s

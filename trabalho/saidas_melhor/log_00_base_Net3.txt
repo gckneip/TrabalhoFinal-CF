@@ -1,0 +1,294 @@
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/00_base_Net3.py:205: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.show()
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/00_base_Net3.py:269: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.show()
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/00_base_Net3.py:350: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.show()
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/00_base_Net3.py:450: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.tight_layout(); plt.savefig(f"{PASTA_FIGURAS}/03_matriz_A.png", dpi=100); plt.show()
+Executando no Colab: False
+CSV: /home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/datasets/main_dataset.csv
+INP: /home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/net3_inp/Net3.inp
+Cenário de sensor: melhor (σ = 0.04 m)
+Saídas em: /home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/saidas_melhor
+Dimensão: (794972, 6)
+   tempo_seg  node    pressao  leak_demand  vazamento_ativo severidade
+0          0    10  -0.450073          0.0            False     Nenhum
+1          0    15  28.593627          0.0            False     Nenhum
+2          0    20   8.839205          0.0            False     Nenhum
+3          0    35  40.612469          0.0            False     Nenhum
+4          0    40   3.992880          0.0            False     Nenhum
+
+Tipos:
+ tempo_seg            int64
+node                 int64
+pressao            float64
+leak_demand        float64
+vazamento_ativo       bool
+severidade             str
+dtype: object
+
+Valores ausentes por coluna:
+ tempo_seg          0
+node               0
+pressao            0
+leak_demand        0
+vazamento_ativo    0
+severidade         0
+dtype: int64
+Nós: 92 | instantes: 8641 | passo de tempo (s): [3600] | duração: 360 dias
+Linhas por instante: [92]
+Severidades (linhas): {'Nenhum': 793145, 'Pequeno': 753, 'Grande': 565, 'Médio': 509}
+P: (8641, 92) | ATIVO: (8641, 92)
+Episódios: 50 | nós que vazaram: 50 | episódios por nó: [1]
+{'Pequeno': 19, 'Médio': 17, 'Grande': 14}
+     no  episodio  inicio_dia     fim_dia  horas severidade  leak_demand_medio
+0   166         1    2.708333    5.000000     56     Grande           0.044647
+1   113         1   21.708333   22.833333     28    Pequeno           0.001757
+2   253         1   24.000000   24.166667      5      Médio           0.012921
+3   247         1   25.125000   27.750000     64    Pequeno           0.001593
+4   257         1   25.708333   26.833333     28      Médio           0.015171
+5   147         1   42.583333   43.833333     31    Pequeno           0.001705
+6   123         1   47.000000   49.125000     52      Médio           0.016126
+7   261         1   55.833333   56.708333     22    Pequeno           0.001788
+8   209         1   65.000000   66.375000     34      Médio           0.015394
+9   161         1   70.208333   71.583333     34     Grande           0.043946
+10   50         1   90.541667   91.958333     35     Grande           0.016129
+11  229         1   96.583333   98.791667     54     Grande           0.039224
+12  273         1  101.250000  103.500000     55    Pequeno           0.001684
+13  231         1  106.541667  106.833333      8      Médio           0.015021
+14  237         1  119.375000  121.291667     47    Pequeno           0.001621
+15  153         1  148.625000  151.208333     63    Pequeno           0.001392
+16  103         1  160.583333  160.708333      4    Pequeno           0.001504
+17  115         1  167.291667  168.708333     35    Pequeno           0.001689
+18   15         1  169.583333  171.958333     58      Médio           0.013420
+19  111         1  170.500000  170.750000      7      Médio           0.015378
+20  167         1  178.416667  180.708333     56      Médio           0.016175
+21  107         1  193.541667  195.833333     56    Pequeno           0.001636
+22  195         1  194.250000  196.583333     57     Grande           0.041646
+23  184         1  198.333333  200.750000     59      Médio           0.014859
+24  171         1  198.375000  199.375000     25    Pequeno           0.001786
+25  189         1  202.875000  204.333333     36     Grande           0.043336
+26  601         1  213.458333  215.291667     45     Grande           0.058968
+27  149         1  229.083333  231.416667     57      Médio           0.015305
+28  109         1  235.708333  236.458333     19    Pequeno           0.001641
+29  269         1  243.625000  244.166667     14      Médio           0.015847
+30  120         1  263.583333  263.958333     10      Médio           0.016282
+31   60         1  274.125000  276.333333     54     Grande           0.052255
+32  259         1  276.875000  278.916667     50     Grande           0.040209
+33  275         1  277.166667  279.041667     46    Pequeno           0.001660
+34  193         1  277.208333  277.541667      9     Grande           0.041030
+35  217         1  282.958333  284.500000     38      Médio           0.014863
+36  207         1  291.625000  292.958333     33      Médio           0.014979
+37  151         1  293.541667  295.000000     36    Pequeno           0.001617
+38  243         1  293.875000  296.583333     66     Grande           0.038385
+39  201         1  295.500000  297.500000     49    Pequeno           0.001720
+40  119         1  296.833333  297.583333     19    Pequeno           0.001812
+41  241         1  302.583333  303.625000     26     Grande           0.039148
+42  181         1  308.791667  309.166667     10     Grande           0.042552
+43   40         1  310.416667  311.041667     16      Médio           0.005425
+44  255         1  311.375000  314.041667     65    Pequeno           0.001533
+45  204         1  317.083333  319.083333     49    Pequeno           0.001634
+46  249         1  322.458333  323.333333     22      Médio           0.014191
+47  203         1  329.791667  331.416667     40    Pequeno           0.001713
+48  239         1  336.125000  337.458333     33     Grande           0.039034
+49  157         1  344.083333  344.541667     12      Médio           0.015610
+Horas com 0/1/2/3 vazamentos ativos: {0: 7037, 1: 1390, 2: 205, 3: 9}
+     no severidade  horas  horas_limpas
+3   247    Pequeno     64            36
+4   257      Médio     28             0
+18   15      Médio     58            51
+19  111      Médio      7             0
+21  107    Pequeno     56            17
+22  195     Grande     57            18
+23  184      Médio     59            34
+24  171    Pequeno     25             0
+32  259     Grande     50             7
+33  275    Pequeno     46             3
+34  193     Grande      9             0
+37  151    Pequeno     36             8
+38  243     Grande     66            11
+39  201    Pequeno     49             5
+40  119    Pequeno     19             2
+Junções no .inp: 92 | reservatórios: ['River', 'Lake'] | tanques: ['1', '2', '3']
+Nós do CSV == junções do .inp? True
+Regras das bombas (seção CONTROLS):
+    Link 10 OPEN AT TIME 1
+    Link 10 CLOSED AT TIME 15
+    Link 335 OPEN IF Node 1 BELOW 17.1
+    Link 335 CLOSED IF Node 1 ABOVE 19.1
+    Link 330 CLOSED IF Node 1 BELOW 17.1
+    Link 330 OPEN IF Node 1 ABOVE 19.1
+Amplitude do ciclo diário (mediana entre nós): 5.71 m
+Diferença entre dois dias consecutivos sem vazamento: mediana 0.00009 m, percentil 99 0.131 m
+Referência calculada em 1.2 s
+pressão bruta  :  25499 outliers | fração em horas com vazamento: 0.197  (acaso = 0.186)
+resíduo        :  20508 outliers | fração em horas com vazamento: 0.762  (acaso = 0.186)
+
+Vazamento ativo na hora do mínimo anual de cada nó (contagem de nós):
+(189,)        24
+(229,)        18
+(259,)        14
+(601,)        11
+(243, 201)    10
+nenhum         5
+(15,)          4
+(149,)         3
+(195,)         2
+(60,)          1
+Name: count, dtype: int64
+Cenários contaminados por sobreposição: [257, 111, 171, 193, 119]
+
+Efeito no próprio nó (m), mediana por severidade:
+severidade
+Grande     1.158
+Médio      0.341
+Pequeno    0.044
+dtype: float64
+
+Maior efeito em qualquer nó (m), mediana por severidade:
+severidade
+Grande     1.566
+Médio      0.582
+Pequeno    0.049
+dtype: float64
+Correlação entre os dois métodos, por vazamento: mediana 0.927, mínimo -0.307
+Menores concordâncias: {119: -0.31, 171: -0.13, 111: -0.04, 247: -0.01, 275: 0.12}
+Candidatos a sensor: 88 (92 junções − 4 nós de bomba)
+σ = 0.04 m: 32/50 detectáveis | por severidade: {'Grande': 13, 'Médio': 15, 'Pequeno': 4}
+σ = 0.05 m: 29/50 detectáveis | por severidade: {'Grande': 13, 'Médio': 12, 'Pequeno': 4}
+σ = 0.10 m: 25/50 detectáveis | por severidade: {'Grande': 11, 'Médio': 11, 'Pequeno': 3}
+σ = 0.20 m: 17/50 detectáveis | por severidade: {'Grande': 8, 'Médio': 8, 'Pequeno': 1}
+σ = 0.50 m:  9/50 detectáveis | por severidade: {'Grande': 6, 'Médio': 2, 'Pequeno': 1}/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/00_base_Net3.py:640: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.show()
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/00_base_Net3.py:709: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.tight_layout(); plt.savefig(f"{PASTA_FIGURAS}/05_guloso.png", dpi=100); plt.show()
+/home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/notebooks/00_base_Net3.py:754: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.savefig(f"{PASTA_FIGURAS}/06_pool.png", dpi=100, bbox_inches="tight"); plt.show()
+
+
+Adotado σ = 0.04 m -> 32 vazamentos detectáveis.
+Indetectáveis: {113: 'Pequeno', 247: 'Pequeno', 147: 'Pequeno', 261: 'Pequeno', 273: 'Pequeno', 237: 'Pequeno', 153: 'Pequeno', 103: 'Pequeno', 115: 'Pequeno', 107: 'Pequeno', 109: 'Pequeno', 60: 'Grande', 151: 'Pequeno', 40: 'Médio', 255: 'Pequeno', 204: 'Pequeno', 203: 'Pequeno', 157: 'Médio'}
+Cenários: 33 (32 vazamentos detectáveis + nulo) -> 528 pares
+Com TODOS os 88 candidatos: 100.0% dos pares distinguíveis (o problema é viável); par mais difícil: (np.int64(167), 269) com D = 16.4
+Pares que pelo menos UM sensor sozinho separa (d_i >= τ): 99.6%. Os demais exigem a soma de vários sensores.
+2 grupos -> tamanhos [81, 7]
+3 grupos -> tamanhos [42, 39, 7]
+4 grupos -> tamanhos [42, 28, 11, 7]
+5 grupos -> tamanhos [42, 28, 7, 7, 4]
+   grupo 0: [15, 139, 141, 143, 145, 147, 149]
+   grupo 1: [20, 119, 121, 123, 125, 127, 129, 131, 151, 153, 157]
+   grupo 2: [35, 40, 101, 103, 105, 107, 109, 111, 113, 115, 117, 120, 159, 161, 163, 164, 166, 167, 169, 171, 173, 177, 179, 181, 183, 184, 185, 187, 189, 191, 193, 195, 197, 204, 257, 259, 261, 263, 265, 267, 269, 271]
+   grupo 3: [50, 199, 201, 203, 205, 206, 207, 208, 209, 211, 213, 215, 217, 219, 225, 229, 231, 237, 239, 241, 243, 247, 249, 251, 253, 255, 273, 275]
+3 setores: {'A': 42, 'C': 28, 'B': 18, 'bomba': 4}
+B / resto: {'R': 70, 'B': 18, 'bomba': 4}
+3 setores: pureza mediana 0.87 | vazamentos com pureza < 0,7: 9/32 | na fronteira (>=2 setores): 11
+B / resto: pureza mediana 0.97 | vazamentos com pureza < 0,7: 4/32 | na fronteira (>=2 setores): 5
+        A     B     C severidade
+166  0.13  0.81  0.06     Grande
+253  0.04  0.00  0.96      Médio
+257  0.78  0.01  0.21      Médio
+123  0.50  0.36  0.14      Médio
+209  0.03  0.00  0.97      Médio
+161  0.70  0.05  0.25     Grande
+50   0.01  0.00  0.99     Grande
+229  0.00  0.01  0.99     Grande
+231  0.02  0.00  0.98      Médio
+15   0.00  1.00  0.00      Médio
+111  0.03  0.97  0.00      Médio
+167  0.62  0.13  0.25      Médio
+195  0.79  0.08  0.13     Grande
+184  0.36  0.44  0.20      Médio
+171  0.64  0.02  0.34    Pequeno
+189  0.74  0.03  0.23     Grande
+601  0.54  0.35  0.11     Grande
+149  0.01  0.98  0.00      Médio
+269  0.67  0.15  0.17      Médio
+120  0.86  0.07  0.06      Médio
+259  0.91  0.03  0.06     Grande
+275  0.48  0.44  0.07    Pequeno
+193  0.84  0.01  0.15     Grande
+217  0.02  0.00  0.98      Médio
+207  0.12  0.01  0.88      Médio
+243  0.00  0.05  0.95     Grande
+201  0.02  0.04  0.94    Pequeno
+119  0.03  0.21  0.76    Pequeno
+241  0.00  0.01  0.99     Grande
+181  0.56  0.20  0.25     Grande
+249  0.01  0.00  0.99      Médio
+239  0.01  0.00  0.99     Grande
+Guloso: 18 sensores -> enxugado: 16 sensores [15, 35, 40, 50, 163, 167, 169, 189, 209, 215, 251, 253, 255, 263, 265, 269] (2.6 s)
+Viável? True
+Pool (22 qubits): [40, 50, 120, 123, 147, 161, 163, 164, 166, 167, 169, 184, 189, 208, 215, 247, 251, 253, 255, 263, 265, 269]
+Problema viável usando só o pool? True
+Diagnóstico: a heurística gulosa precisa de 16 sensores dentro do pool (na rede inteira: 16).
+Top 15 do ranking estático (sem adaptação): [253, 255, 251, 50, 15, 127, 231, 229, 259, 243, 257, 239, 129, 247, 249]
+      R  tamanho_natural  viavel_truncado_em_22  sensores_dentro_do_pool
+0  1.00               49                  False                       40
+1  1.10               51                  False                       21
+2  1.25               53                  False                       21
+3  1.50               70                  False                       16
+4  2.00               88                  False                       16
+5  2.50               88                  False                       16
+6  3.00               88                  False                       16
+
+Pool estático 'oficial' (R=1.5, escolhido por recuperar a qualidade da linha de base, não por ser o menor R testado): 70 nós (+48 em relação a MAX_QUBITS). Sensores necessários dentro dele: 16.
+Shapley + insubstituibilidade em 29.9 s; Σ Shapley = 4752.0 = F(pool) = 4752.0
+                ranking     R  ...  sensores (melhor ordem)  fração de ordens
+0     individual (11.1)  1.00  ...                       40              1.00
+1     individual (11.1)  1.10  ...                       21              0.63
+2     individual (11.1)  1.25  ...                       21              0.60
+3     individual (11.1)  1.50  ...                       15              0.53
+4               Shapley  1.00  ...                       25              1.00
+5               Shapley  1.10  ...                       25              1.00
+6               Shapley  1.25  ...                       20              1.00
+7               Shapley  1.50  ...                       15              0.43
+8   insubstituibilidade  1.00  ...                       27              1.00
+9   insubstituibilidade  1.10  ...                       25              1.00
+10  insubstituibilidade  1.25  ...                       19              1.00
+11  insubstituibilidade  1.50  ...                       15              0.48
+
+[12 rows x 5 columns]
+     individual (11.1)  Shapley  insubstituibilidade
+253                  1       15                   19
+255                  2       21                   13
+251                  3        3                   10
+50                   4       10                   21
+15                   5       27                   23
+231                  7       17                    9
+217                 21        4                    2
+209                 26        1                    5
+189                 27       59                   60
+263                 30       49                   42
+164                 35       61                   62
+269                 47       62                   59
+167                 51       58                   61
+169                 57       63                   63
+265                 68       68                   64
+40                  70       70                   70
+Nenhum ranking coletivo encolheu o pool mantendo a qualidade; mantido o pool estático.
+Algum ranking cabe em MAX_QUBITS? {'individual (11.1)': False, 'Shapley': False, 'insubstituibilidade': False}
+                 escopo  ...  qubits sem obrigatórios
+0          rede inteira  ...                       34
+1          rede inteira  ...                       31
+2  pool estático (11.1)  ...                       34
+3  pool estático (11.1)  ...                       31
+4  pool coletivo (11.2)  ...                       34
+5  pool coletivo (11.2)  ...                       31
+
+[6 rows x 9 columns]
+Pool de campeões (rede inteira): 34 nós -> [15, 20, 35, 50, 111, 120, 123, 125, 127, 139, 149, 161, 166, 167, 184, 189, 193, 195, 207, 209, 211, 217, 229, 231, 237, 239, 241, 243, 249, 251, 253, 257, 259, 269]
+Pares vencidos por nó: {15: 62, 50: 53, 259: 49, 229: 29, 243: 27, 253: 25, 239: 25, 149: 22, 217: 21, 127: 19, 241: 19, 231: 18, 195: 17, 184: 16, 123: 16, 257: 15, 209: 13, 189: 13, 249: 12, 161: 10, 207: 8, 120: 7, 237: 6, 35: 5, 20: 4, 251: 4, 167: 4, 269: 3, 125: 1, 166: 1, 211: 1, 111: 1, 139: 1, 193: 1}
+Em comum com o pool coletivo: 33 | só nos campeões: [166]
+  estrategia  setor  ...  pares_faltando_antes_do_reparo  reparo
+0  3 setores      A  ...                             NaN     NaN
+1  3 setores      B  ...                             NaN     NaN
+2  3 setores      C  ...                             NaN     NaN
+3  3 setores  UNIÃO  ...                             0.0     0.0
+4  B / resto      B  ...                             NaN     NaN
+5  B / resto      R  ...                             NaN     NaN
+6  B / resto  UNIÃO  ...                             0.0     0.0
+
+[7 rows x 9 columns]
+Rede inteira (linha de base): 16 sensores.
+Salvo em /home/bodinho/8/flexivel/TrabalhoFinal-CF/trabalho/saidas_melhor/base_net3.pkl

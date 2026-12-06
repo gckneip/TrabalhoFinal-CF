@@ -9,6 +9,7 @@ Documento de acompanhamento para o grupo. Vai do início (leitura dos dados) at�
 - **Pergunta**: qual o menor número de sensores de pressão, e em quais nós, para **detectar** os vazamentos da rede Net3 e **distinguir** um vazamento do outro.
 - **Dados**: 92 nós, 360 dias de simulação horária, 50 episódios de vazamento (um por nó).
 - **Filtragem**: removemos o ciclo diário de pressão comparando cada hora com a mesma hora dos dias vizinhos sem vazamento. Com ruído de sensor de 0,1 m e limiar de 3σ, **25 dos 50 vazamentos são detectáveis**. Os outros 25 não alteram nenhuma pressão o suficiente, qualquer que seja a posição dos sensores.
+- **Sensor melhor (D26)**: refizemos tudo com o sensor mais exato encontrado no mercado (σ = 0,04 m). Ficam **32** vazamentos detectáveis e o guloso precisa de **16** sensores: o sensor melhor pede **mais** sensores, porque passa a enxergar mais vazamentos que precisam ser separados (seção 10).
 - **Melhor resposta clássica**: **13 sensores** detectam e distinguem os 25 vazamentos detectáveis (heurística gulosa com busca local). Não está provado que 13 é o mínimo.
 - **Setorização**: testamos 3 setores e "B / resto". Para o objetivo de mínimo de sensores, ela **piora** o resultado (16 e 21 sensores, contra 13 na rede inteira).
 - **QUBO**: a restrição exata ("cada par separado por pelo menos τ") exigiria cerca de 3 260 qubits de folga. Por isso a função foi **aproximada por uma regressão quadrática**, ajustada numa amostra aleatória de configurações.
@@ -19,7 +20,8 @@ Documento de acompanhamento para o grupo. Vai do início (leitura dos dados) at�
   - Com preço baixo (P = 1), o QAOA mirou poucos sensores (k ≈ 10–11) e ficou **pior** que o sorteio.
   - Com preço alto (P = 4, 2 camadas), produziu **≈17× mais** soluções viáveis que o sorteio (851 contra 49 em 2000 amostras) — o melhor resultado das duas opções.
   - Nenhum método, em nenhuma das duas opções, encontrou solução com 12 sensores.
-- **Ressalva sobre os 22 qubits**: o pool de 22 candidatos não vem de enumeração exaustiva, mas é construído pela **mesma heurística gulosa (adaptativa)** que acha os 13 sensores, só que com uma meta mais folgada — por isso ele **já contém uma solução de 13 por construção** (seção 5.4, D13, D17). Testamos um critério estático (sem etapa adaptativa) para evitar isso, e ele precisa de 32 a 85 nós para ser viável — mais do que cabe em qubits simuláveis (seção 5.5, D24/D25). Então o QAOA (A e B) opera só dentro desse pool adaptativo: ele mostra que consegue **amostrar** a solução de 13 com mais eficiência que um sorteio aleatório no mesmo espaço, mas não é uma confirmação independente, fora desse espaço, de que 13 é o mínimo real entre os 88 candidatos — isso continua sendo só o resultado da heurística clássica (D20). **Atualização (D25)**: o critério estático, embora grande demais para o QAOA, foi reconstruído com código reprodutível e, usado por inteiro (sem truncar em 22), também encontra 13 sensores — uma confirmação clássica **independente** do pool adaptativo, mesmo sem envolver o QAOA. **Atualização (D26)**: acrescentando ao ranking estático um termo de **complementaridade** entre pares de candidatos restrito aos pares mais difíceis, o critério passa a caber em 22 qubits sem nenhuma etapa adaptativa — o primeiro a conseguir isso — com um custo pequeno de qualidade (14 sensores, não 13). Essa variante ainda não alimentou o QAOA nesta entrega (seção 5.6).
+- **Ressalva sobre os 22 qubits**: o pool de 22 candidatos não vem de enumeração exaustiva, mas é construído pela **mesma heurística gulosa (adaptativa)** que acha os 13 sensores, só que com uma meta mais folgada — por isso ele **já contém uma solução de 13 por construção** (seção 5.4, D13, D17). Testamos um critério estático (sem etapa adaptativa) para evitar isso, e ele precisa de 32 a 85 nós para ser viável — mais do que cabe em qubits simuláveis (seção 5.5, D24/D25). Então o QAOA (A e B) opera só dentro desse pool adaptativo: ele mostra que consegue **amostrar** a solução de 13 com mais eficiência que um sorteio aleatório no mesmo espaço, mas não é uma confirmação independente, fora desse espaço, de que 13 é o mínimo real entre os 88 candidatos — isso continua sendo só o resultado da heurística clássica (D20). **Atualização (D25)**: o critério estático, embora grande demais para o QAOA, foi reconstruído com código reprodutível e, usado por inteiro (sem truncar em 22), também encontra 13 sensores — uma confirmação clássica **independente** do pool adaptativo, mesmo sem envolver o QAOA. **Atualização (D30)**: acrescentando ao ranking estático um termo de **complementaridade** entre pares de candidatos restrito aos pares mais difíceis, o critério passa a caber em 22 qubits sem nenhuma etapa adaptativa — o primeiro a conseguir isso — com um custo pequeno de qualidade (14 sensores, não 13). Essa variante ainda não alimentou o QAOA nesta entrega (seção 5.6).
+- **Pool de 22 sem circularidade (D29)**: a regressão quadrática, ajustada em configurações sorteadas, aponta os nós redundantes do pool coletivo de 29 (seção 5.6). Cortando os 7 mais redundantes sobram **22 nós que ainda contêm a solução de 13** (confirmado pelo mínimo exato; cortes ao acaso só mantêm o 13 em 19% das vezes). Rodando a QUBO e o QAOA nesse pool, as duas opções encontram soluções de **13 sensores**, e a Opção B produz **13× mais** soluções viáveis que o sorteio (301 contra 23). As soluções medidas são várias e diferentes, sempre com o núcleo 15, 113, 127, 129, 131, 143 (seção 5.8).
 
 ---
 
@@ -124,6 +126,8 @@ Por que cada escolha:
 
 Como os dados não têm ruído, o desvio "natural" de cada nó é ≈ 0 e não serve de escala (o exemplo dividia por ele). Adotamos um **ruído de sensor uniforme σ = 0,1 m**, cerca de 0,1% do fundo de escala de um transdutor de 100 m.
 
+**De onde vem esse número.** Transdutores de 0–10 bar (≈ 0–102 m) têm exatidão de ±0,04% do fundo de escala (o melhor encontrado, ≈ ±0,04 m) a ±0,5% (sensores industriais comuns, ≈ ±0,5 m); a faixa mais frequente é 0,25–0,5%. Na literatura de redes de água há quem assuma σ = 0,5 m. A exatidão de catálogo inclui o offset do sensor, que se cancela no nosso ΔP (cada sensor é comparado com ele mesmo em outros dias), então o erro que importa aqui tende a ser menor que o de catálogo. Resumo: 0,1 m é um sensor **bom**, não típico. Por isso rodamos também um segundo cenário com o melhor sensor (σ = 0,04 m, seção 10).
+
 A matriz de sensibilidade é **A_ij = ΔP_ij / σ**: quantos desvios de ruído o vazamento *j* provoca no nó *i*. Figura `03_matriz_A.png`.
 
 ### 3.6 Detecção e distinção (D09)
@@ -133,7 +137,10 @@ A matriz de sensibilidade é **A_ij = ΔP_ij / σ**: quantos desvios de ruído o
 
 **Resultado:**
 - **25 de 50 vazamentos são detectáveis**: 11 Grandes, 11 Médios e 3 Pequenos.
-- Sensibilidade ao σ: com 0,05 m seriam 29 detectáveis; com 0,2 m, 17.
+- Sensibilidade ao σ: 32 detectáveis com 0,04 m (melhor sensor), 29 com 0,05 m, 25 com 0,1 m, 17 com 0,2 m e só 9 com 0,5 m (sensor comum).
+- **Os indetectáveis não aparecem nem no próprio nó que vaza.** Em 22 dos 25, a maior queda de pressão em qualquer nó, inclusive no próprio nó do vazamento, fica abaixo de 0,3 m (0,03–0,16 m nos Pequenos, até 0,25 m nos Médios). A vazão dos Pequenos é ≈ 25× menor que a dos Grandes. A queda existe na simulação (que não tem ruído), mas fica abaixo do que um sensor real separaria do ruído numa leitura.
+- **Por que 3σ**: com ruído gaussiano, uma leitura normal passa de 3σ por acaso ≈ 0,13% das vezes (≈ 12 alarmes falsos por ano por sensor, em leituras horárias); com 2σ seriam ≈ 200 por ano.
+- **Limitação**: o critério olha cada leitura isolada. Um vazamento dura em média ≈ 40 h, e a média de várias leituras reduz o ruído (24 h → 5× menos). Com essa agregação, parte dos indetectáveis passaria do limiar; não exploramos isso.
 - Três vazamentos Grandes ficam indetectáveis:
   - 60 e 601, porque só os nós de bomba os enxergavam;
   - 161, porque fica perto do Tanque 1, cujo nível fixa a pressão local.
@@ -264,9 +271,9 @@ repositório, só os números em texto; D25 reconstrói o experimento de forma r
 | critério | tamanho natural (sem corte de hardware) | viável se truncado em 22? | sensores necessários dentro do pool |
 |---|---|---|---|
 | atual — guloso **adaptativo** | 22 | sim | **13** (= gabarito) |
-| estático, R = 1,00 | **26** | não | 26 (sem folga: não dá pra remover ninguém) |
-| estático, R = 1,10 | 27 | não | 14 |
-| estático, R = 1,25 | 29 | não | 14 |
+| estático, R = 1,00 | **25** | não | 14 |
+| estático, R = 1,10 | 25 | não | 14 |
+| estático, R = 1,25 | 30 | não | 14 (13 em parte das ordens, seção 5.6) |
 | estático, R = 1,50 | 32 | não | **13** |
 | estático, R = 2,00 | 37 | não | 13 |
 | estático, R = 2,50 | 48 | não | 13 |
@@ -274,6 +281,34 @@ repositório, só os números em texto; D25 reconstrói o experimento de forma r
 
 Em nenhum R testado o ranking estático se aproximou de 22 nós, e truncar qualquer um deles em 22 produz
 um pool **inviável** — nem todos os 22 juntos separam todos os pares.
+
+*Correção (05/12/2026):* uma versão anterior desta tabela dizia que R = 1,00 dava 26 nós e exigia os 26
+como sensores ("sem folga"), e que R = 1,10 e 1,25 davam 27 e 29 nós. Rodando de novo o notebook 00 com o
+código versionado, esses valores não se reproduzem; a tabela acima traz os da reexecução (D25).
+
+**O que são o limiar e o R, sem fórmulas.** Cada sensor mede pressão com uma pequena oscilação (ruído),
+como uma balança que nunca fica totalmente parada. O **limiar** diz quando os sensores conseguem
+diferenciar dois vazamentos: a diferença que eles enxergam entre os dois tem que ser pelo menos três vezes
+maior que essa oscilação; abaixo disso, pode ser só ruído. Essa é a regra da resposta final, e não muda.
+
+O **R** só aparece antes, na hora de escolher os candidatos. Pense num time: antes de escalar os titulares
+(os sensores finais), convoca-se um elenco (o pool). Se o elenco tem exatamente o necessário, não há o que
+escolher; se tem sobra, dá para escalar um time menor. O R é a quantidade de sobra pedida: com R = 1, o
+pool para de crescer assim que todos os seus nós **juntos** mal passam do limiar em cada par; com R = 1,5,
+só para quando todos juntos passam com 50% de folga.
+
+**Por que o ranking precisa de R: ele avalia cada nó sozinho.** A nota de cada nó é calculada **para o nó
+isolado** — quanto ele ajuda os pares e quantas vezes é um dos melhores nos pares difíceis — sem olhar
+quais outros nós já estão no pool. É uma nota de mérito **individual**, não de quanto o nó **completa** os
+outros. Os pools são o começo da mesma lista, então o de 25 nós está inteiro dentro do de 32; mesmo assim,
+o de 25 não contém nenhuma solução de 13, e o de 32 contém. Na reexecução, os 13 sensores achados no pool de 32 estão nas posições
+1, 8, 9, 10, 17, 18, 20, 21, 24, 25, **29, 31 e 32** do ranking: três deles (nós 113, 143 e 184) estão no
+fim da lista. Sem esses três, 6 pares de vazamentos ficam sem separar — e nenhum deles resolve esses pares
+sozinho (o 113 separa 1 dos 6, o 184 separa 1, o 143 nenhum); só os três **combinados** fecham os 6. São
+nós medianos individualmente, mas **complementares** ao grupo. Na analogia do time, o ranking ordena os
+jogadores por gols marcados e deixa no fim da lista os que não brilham sozinhos mas fecham um buraco do
+time. O R é o que deixa o pool crescer até alcançá-los sem recorrer a uma escolha adaptativa (que traria de
+volta a circularidade).
 
 **Leitura.** Cobrir os pares de vazamento depende de **complementaridade** entre sensores: dois nós
 medianos juntos podem cobrir um par que nenhum dos dois cobre sozinho. Uma estatística por nó, isolada,
@@ -285,9 +320,10 @@ não é "o pool veio só de análise de dados": é que testamos essa alternativa
 dos candidatos simuláveis, e por isso aceitamos (e divulgamos) a circularidade fraca do critério atual.
 
 **R pequeno não é de graça.** A tabela mostra um compromisso entre o tamanho do pool e a qualidade da
-melhor solução contida nele: R = 1,00 dá o menor pool (26), mas usado por inteiro **não sobra nenhuma
-folga** para remover sensores. R = 1,10–1,25 já permite reduzir, mas só até 14 sensores, não os 13
-conhecidos. Só a partir de **R = 1,50** o pool volta a conter a solução de 13. Por isso o R "oficial" não
+melhor solução contida nele: R = 1,00–1,10 dá o menor pool (25), mas a melhor solução dentro dele tem 14
+sensores, não os 13 conhecidos; R = 1,25 cresce para 30 nós e, na ordem padrão, continua em 14. Só a partir de **R = 1,50** o diagnóstico
+volta a achar a solução de 13 nessa ordem (a seção 5.6 mostra que o pool de 30 também contém uma solução
+de 13, achada em parte das ordens). Por isso o R "oficial" não
 foi escolhido como o menor da lista testada (o que seria uma escolha de conveniência, não de qualidade),
 e sim como **o menor R cujo diagnóstico recupera o mesmo número de sensores da linha de base da rede
 inteira** — nesta grade, R = 1,5.
@@ -308,7 +344,169 @@ comuns (`BITS`, `PESO`, `E`) — isso roda na CPU (RAM do sistema), não na GPU.
 passaria de 200 GiB de RAM, muito antes de o simulador quântico virar o gargalo. Rodar nesse pool exigiria
 primeiro reescrever esse laço para amostragem por shots, não só trocar de hardware.
 
-### 5.6 Complementaridade entre pares de candidatos: o primeiro critério estático viável em 22 qubits (D26)
+### 5.6 Reordenar os 32 pela contribuição ao grupo (D27)
+
+O ranking da seção 5.5 dá nota a cada nó sozinho. Aqui damos nota pelo que o nó **acrescenta ao grupo**,
+para tentar encolher o pool de 32 sem perder a solução de 13 e sem voltar à circularidade. A regra para
+não ser circular: a nota de todos os nós é calculada de uma vez, sem depender de nenhum nó já escolhido.
+O método olha combinações de nós, mas não monta nenhuma solução.
+
+**Dois critérios.**
+- **Shapley** (da teoria dos jogos, feito para dividir o mérito de um time): sorteamos uma ordem dos 32
+  nós e vamos ligando um a um, anotando quanto cada um acrescentou à separação dos pares. Repetimos com
+  50 000 ordens e tiramos a média. Quem só repete o que os outros já fazem acrescenta pouco; quem fecha um
+  buraco acrescenta muito.
+- **Insubstituibilidade**: para cada par de vazamentos, vemos que fatia da separação cada nó segura. Um
+  par que poucos nós separam dá fatias grandes a esses poucos. Somamos as fatias de todos os pares.
+
+**Um achado no caminho: o diagnóstico depende da ordem das linhas.** O guloso que conta "quantos
+sensores bastam dentro do pool" desempata pelo primeiro nó da tabela. O mesmo conjunto de nós pode dar 13
+ou 14 sensores conforme a ordem em que os nós aparecem. Os 32 nós do pool estático chegam a 13 em 59% das
+ordens; o pool de 30 (R = 1,25), que antes aparecia como "14", chega a 13 em 23% das ordens. Por isso
+agora cada pool é testado em 150 ordens diferentes.
+
+**Resultado.**
+
+| ranking | tamanho do pool | menor nº de sensores | em quantas ordens |
+|---|---|---|---|
+| individual (5.5), R = 1,50 | 32 | 13 | 59% |
+| individual (5.5), R = 1,25 | 30 | 13 | 23% |
+| Shapley, R = 1,25 | 30 | 13 | 62% |
+| **insubstituibilidade, R = 1,25** | **29** | **13** | **100%** |
+
+Os dois critérios coletivos concordam entre si e mudam bastante a ordem: o nó 143, 31º no ranking
+individual, vira 1º ou 2º. O melhor pool, pela insubstituibilidade, tem **29 nós** (saem 189, 193 e 195)
+e contém uma solução de 13 em todas as ordens testadas.
+
+**O limite.** Nenhum ranking, individual ou coletivo, fica viável com 22 nós: os primeiros 22 de qualquer
+lista não separam todos os pares. Uma lista ordena nós, mas não consegue expressar que um par difícil
+precisa de **uma combinação** específica deles. Medir o coletivo ajudou (32 → 29), mas para chegar perto
+de 22 sem circularidade é preciso outro formato de escolha, não só uma ordem melhor.
+
+### 5.7 Escolher pelo par, e não por uma lista: os "campeões" (D28)
+
+**Como chegamos aos 29, em resumo.** Primeiro demos nota a cada nó **sozinho** e ficamos com os 32 melhores
+(seção 5.5, D25). Depois reordenamos esses 32 pelo que cada um **acrescenta ao grupo** (Shapley e
+insubstituibilidade) e cortamos de novo: 29 nós, ainda com a solução de 13 (seção 5.6, D27). As duas
+etapas produzem listas, e nenhuma lista cabe em 22 nós.
+
+**A ideia nova.** Em vez de uma lista, olhamos cada par de vazamentos separadamente e perguntamos: qual nó
+distingue melhor **este** par? Esse nó é o "campeão" do par. O pool é o conjunto de todos os campeões. Não
+há limiar, folga R, ranking nem sorteio, e cada par é decidido sozinho, então não há circularidade.
+Testamos três versões, mudando quem pode concorrer a campeão: a rede inteira (88 nós), os 32 da seção 5.5
+e os 29 da seção 5.6.
+
+**O problema dos empates.** Alguns nós têm notas iguais em certos pares. Há até grupos de nós que se
+comportam exatamente igual em todos os pares, como 217, 219 e 225: do ponto de vista dos dados, é como se
+fossem o mesmo ponto da rede. Quando há empate, quem fica? Na primeira tentativa isso ficou por conta de
+diferenças minúsculas de arredondamento do computador, e os resultados pareciam ótimos (29 nós na rede
+inteira, 21 dentro dos 29). Com uma regra explícita, a história mudou:
+- **ficar só com o empatado de número menor**: nenhum pool separa todos os pares. Às vezes um par precisa de
+  dois desses nós "gêmeos" juntos, e a regra deixa um deles de fora;
+- **ficar com todos os empatados** (a regra adotada): todos os pools passam a separar todos os pares.
+
+Escolhemos a segunda regra depois de ver o resultado da primeira, e isso está registrado assim no D28.
+
+**Resultado, junto com o sensor melhor (σ = 0,04 m, D26).** O número mínimo de sensores dentro de cada pool
+foi calculado de forma exata (programação inteira), só como auditoria, num notebook separado
+(`00b_comparacao_pools_sensor_Net3`).
+
+| pool | sensor atual (σ = 0,10): nós → mínimo | sensor melhor (σ = 0,04): nós → mínimo |
+|---|---|---|
+| ótimo na rede inteira | 88 → **13** | 88 → **15** |
+| adaptativo (seção 5.2) | 22 → 13 | 22 → 16 |
+| individual (5.5) | 32 → 13 | 70 → 15 |
+| coletivo (5.6) | 29 → 13 | 70 → 15 |
+| campeões na rede inteira | 32 → 13 | 38 → 25 |
+| campeões dentro dos 32 | 27 → 13 | 38 → 25 |
+| **campeões dentro dos 29** | **24 → 13** (23 qubits) | 38 → 25 |
+
+**O que isso quer dizer.**
+- Com o sensor atual, os campeões dentro do pool coletivo dão **24 nós** que ainda contêm a melhor solução
+  de 13. Um desses nós é obrigatório (sem ele algum par fica sem separar) e pode ficar fora do circuito,
+  então são 23 qubits, a um do limite de 22. Mas esse resultado depende da regra de empate, o que o torna
+  frágil.
+- Com o sensor melhor, tudo cresce: há 32 vazamentos detectáveis e 528 pares. O pool individual vai para 70
+  nós e o coletivo não consegue encolhê-lo. Os campeões ficam com 38 nós, mas o melhor que se monta com eles
+  são **25 sensores**, contra 15 possíveis. Com mais vazamentos pequenos, cada campeão é bom no seu par mas
+  ruim como parte de um time.
+- Nos dois cenários, só o pool adaptativo cabe em 22 qubits. Com o sensor melhor ele perde 1 sensor (16
+  contra 15).
+
+### 5.8 Podar o pool coletivo com a regressão: 29 → 22 nós (D29)
+
+**A pergunta.** O pool coletivo (29 nós) não é circular e contém a solução de 13, mas não cabe em 22
+qubits. Dá para jogar fora 7 nós sem perder essa solução, escolhendo quais sem usar o gabarito?
+
+**A ferramenta.** A mesma regressão F2 que monta a QUBO no notebook 01 (seção 6). Ela aprende, com
+configurações sorteadas ao acaso, uma fórmula `V̂ = c + Σ aᵢxᵢ + Σ bᵢⱼxᵢxⱼ` que imita a violação.
+- `aᵢ`: quanto a violação cai quando o nó i ganha sensor.
+- `bᵢⱼ` positivo: i e j fazem o mesmo trabalho; os dois juntos ajudam menos que a soma dos dois.
+
+Exemplo de brinquedo: se A e B são cópias (só servem para o mesmo par) e C serve para outro par, a
+regressão dá `V̂ = 18 − 9A − 9B − 9C + 9AB`. O `+9AB` diz que ligar os dois não adianta nada além de ligar um.
+
+**A nota de cada nó.** `gᵢ = aᵢ + p·Σⱼ bᵢⱼ`, com p ≈ 0,46 (a fração média de sensores ligados nos
+sorteios): quanto o nó i reduz a violação numa configuração típica, já descontado o que os outros fazem.
+No brinquedo, C tem nota −9 e A e B têm −4,5 cada: corta-se A ou B, e B + C continua resolvendo tudo.
+
+**O procedimento** (notebook 00, seção 11.4):
+1. Deixar de lado o nó 113, que é obrigatório (sem ele um par nunca se separa).
+2. Sortear 30 000 configurações dos outros 28 nós (cada uma com 6 a 20 sensores) e calcular a violação
+   verdadeira de cada uma.
+3. Ajustar a regressão (407 números) e calcular a nota g de cada nó.
+4. Cortar os 7 nós de nota mais fraca. Sobram 21 + o 113 = **22 nós**.
+
+O 7 não foi escolhido olhando resultado: é só 29 − 22. A regressão não monta solução nenhuma e o gabarito
+não entra; o mínimo exato só aparece depois, para conferir.
+
+**Resultado (σ = 0,10 m).**
+- Os 7 cortados são todos do aglomerado do sudeste (229, 237, 239, 241, 243 sempre; mais dois entre 247,
+  249 e 251, que quase empatam e variam com a semente).
+- Nas 5 sementes testadas, o pool de 22 que sobra contém a solução de **13 sensores** (conferido com o
+  mínimo exato).
+- Cortando 7 ao acaso, 300 vezes, o mínimo continua 13 em só **19%** das vezes, e em **47%** o pool fica
+  sem conseguir separar algum par. A regressão não está tendo sorte: ela acha os nós que sobram.
+
+**O que não funcionou.** Usar a nota para fixar os nós "mais fortes" como sensores certos perde a solução
+(14 ou 15 sensores). A nota mede utilidade média em configurações aleatórias, não se o nó pertence ao
+ótimo. Ela serve para descartar redundantes, não para garantir quem fica.
+
+**QUBO e QAOA no pool podado.** Rodamos os notebooks 01–03 com `FONTE_POOL=podado`, sem mudar nenhum
+outro parâmetro. As saídas ficam em `saidas/pool_podado/`, separadas das do pool adaptativo.
+- **A QUBO imita melhor a violação** no pool podado (Opção A, k = 13: Spearman 0,97 contra 0,95; acerta
+  64% do top 5% contra 38%). Mas o problema ficou mais difícil: com 13 sensores, só 5 de 3000
+  configurações aleatórias são viáveis, contra 30 no adaptativo. O adaptativo foi montado com folga dupla
+  por par; o podado é enxuto.
+- **Opção A (k fixo)**: o QAOA encontra configurações viáveis com **13 sensores**, o ótimo. Com k = 13 ele
+  empata com o acaso (2 de 2000 shots nos dois), porque as viáveis são raras demais para 2000 shots; a
+  energia e a violação mediana caem bem, então ele está indo na direção certa. Com k = 14, p = 2: 75
+  viáveis contra 36 do acaso (2,1×; no adaptativo, 2,9×).
+- **Opção B (k livre)**: com P = 4 e p = 2, **301 shots viáveis contra 23 do estado uniforme (13×)**, k
+  mediano 14, e o menor k viável encontrado é 13, o ótimo. No adaptativo eram 851 contra 49 (17×).
+
+**Quais nós o QAOA escolheu.** O QAOA não devolve um único conjunto: ele devolve probabilidades, e cada
+shot é uma configuração. Na Opção B, somando as 6 execuções (P ∈ {1, 2, 4}, p ∈ {1, 2}), saíram **9
+configurações viáveis com 13 sensores, todas diferentes**. Seis nós estão em todas: **15, 113, 127, 129,
+131, 143**. O 263 está em 8 delas e o 253 em 7. Os outros sensores variam dentro de grupos que fazem o
+mesmo papel: 217/219/225 (nós com notas idênticas), 209/211/213/215, 249/253/255, e 50, 184 e 257 avulsos.
+Os nós 231 e 259 não aparecem em nenhuma. Exemplo (P = 4, p = 2): 15, 113, 127, 129, 131, 143, 211, 215,
+217, 225, 249, 255, 263. A solução da Opção A (15, 113, 127, 129, 131, 143, 184, 213, 219, 225, 249, 253,
+263) segue o mesmo padrão. Conclusão: há muitas soluções ótimas com um núcleo fixo de 6 nós, e o QAOA acha
+várias delas sem preferir uma.
+
+Os números são menores que no adaptativo porque o problema é mais difícil, não porque a QUBO seja pior.
+E é a comparação mais honesta: o adaptativo facilita o problema por ter sido montado com a mesma lógica
+gulosa da resposta.
+
+**Situação.** É o primeiro pool sem circularidade que cabe em 22 qubits e contém a solução de 13, e a
+cadeia QUBO → QAOA já rodou nele. Ainda falta: decidir qual pool (adaptativo ou podado) é o resultado
+principal do artigo; recalibrar os preços P da Opção B para esse pool (pela amostragem do notebook 01,
+não pelo resultado do QAOA); fazer a poda no cenário σ = 0,04 m; e incluir o pool podado na auditoria do
+notebook 00b. Ressalva herdada: o pool de 29 de partida foi escolhido por uma regra que usa o 13 da linha
+de base como alvo (D27).
+
+### 5.9 Complementaridade entre pares de candidatos: o primeiro critério estático viável em 22 qubits (D30)
 
 A leitura de D24/D25 (seção 5.5) atribuiu o fracasso do ranking estático a **complementaridade**: dois
 sensores medianos que, isoladamente, não separam um par de vazamento difícil, podem separá-lo juntos —
@@ -529,18 +727,55 @@ de k.
 
 ---
 
-## 10. Mapa dos scripts
+## 10. Segundo cenário: o melhor sensor do mercado (D26)
+
+**Pergunta.** E se a companhia comprar o sensor mais exato que existe? O σ entra no começo de tudo (matriz A → detectáveis → pares → pool → QUBO → QAOA), então rodamos a cadeia inteira (notebooks 00 a 03) de novo com **σ = 0,04 m**, sem mudar nenhum outro parâmetro. O cenário principal (σ = 0,1 m) continua sendo a referência; as saídas do novo cenário ficam em `saidas_melhor/`.
+
+**Como escolher o cenário.** Cada notebook tem `CENARIO_SENSOR = "bom"` ou `"melhor"` na célula de configuração (ou a variável de ambiente `CENARIO_SENSOR`). As faixas de k passaram a ser centradas no guloso do notebook 00 em vez de fixas em 13; no cenário principal elas dão exatamente as mesmas faixas de antes.
+
+| | principal (σ = 0,1 m) | melhor (σ = 0,04 m) |
+|---|---|---|
+| vazamentos detectáveis | 25 | **32** |
+| pares a separar (com o "sem vazamento") | 325 | **528** |
+| sensores no guloso (rede inteira) | 13 | **16** |
+| menor número possível de sensores (cálculo exato, só auditoria) | 13 | **15** |
+| menor número possível dentro do pool de 22 | 13 | **16** |
+| pool de 22 qubits contém solução viável? | sim | sim |
+| pool estático (D25) | 32 nós | **70 nós** |
+| pool coletivo (D27) | 29 nós | **70 nós** (não encolhe) |
+| campeões por par (D28): nós → menor nº de sensores dentro | 32 → 13 | 38 → **25** |
+| Opção A: menor k viável (QAOA / sorteio) | 13 / 13 | 16 / 16 |
+| Opção A: melhor ganho sobre o sorteio | 2,9× | 2,1× |
+| Opção B: viáveis em 2000 amostras (QAOA / sorteio) | 851 / 49 | 10 / 4 |
+| Opção B: menor k viável amostrado | 13 | 17 |
+
+**Leitura.**
+1. **O sensor melhor pede mais sensores, não menos.** Ele torna visíveis 7 vazamentos a mais (inclusive os Grandes 161 e 601), e o objetivo é detectar e separar **todos** os visíveis. O problema cresce (528 pares) e o mínimo sobe de 13 para **15**. O guloso acha 16: com o sensor melhor ele deixa de ser ótimo (no cenário principal ele era).
+2. **O pool de 22 continua funcionando**, mas o critério estático piora muito (70 nós): reforça que comprimir para poucos qubits exige um critério adaptativo.
+3. **O ganho do QAOA encolhe.** Na Opção A o ganho sobre o sorteio cai. Na Opção B os preços P = 1, 2, 4 tinham sido calibrados para o cenário principal e empurram o QAOA para k ≈ 12–13, abaixo dos 16 necessários; por isso quase nenhuma amostra é viável. Isso **não** quer dizer que a Opção B falha com o sensor melhor: P precisa ser recalibrado quando o número de pares muda. Fica como pendência.
+4. **O pool de 22 perde a melhor resposta.** Dentro dele, o melhor possível são 16 sensores, contra 15 na rede inteira. Como o QAOA só escolhe entre esses 22, ele nunca chegaria a 15. A Opção A chegou a 16, que é o melhor possível dentro do pool. Os pools que ainda contêm a solução de 15 têm 70 nós, muito acima dos 22 qubits.
+5. **Os critérios de pool sem circularidade pioram com o sensor melhor** (seção 5.7, D28). O ranking individual precisa de 70 nós para chegar ao guloso; o coletivo não consegue tirar nenhum nó sem perder qualidade; e os campeões por par ficam com 38 nós, mas a melhor equipe que se monta com eles tem 25 sensores. Com mais pares e vazamentos menores, ser o melhor num par isolado diz pouco sobre ser útil no conjunto.
+
+**Tempo.** Notebook 00: ≈ 1 h (as conferências dos pools em 150 ordens ficam lentas com pools de 50–70 nós); notebook 02: 39 min; notebook 03: 19 min (máquina local, 22 qubits).
+
+**Como as execuções ficam separadas.** As duas cadeias usam o mesmo código e só mudam `CENARIO_SENSOR`. O cenário principal grava em `saidas/` e o do sensor melhor em `saidas_melhor/`. Os notebooks 01–03 conferem que leem o `base_net3.pkl` do mesmo cenário. O notebook `00b_comparacao_pools_sensor_Net3` é o único que lê as duas pastas, para comparar os pools e calcular o mínimo exato.
+
+---
+
+## 11. Mapa dos scripts
 
 | arquivo | o que faz |
 |---|---|
-| `notebooks/00_base_Net3.py` / `.ipynb` | leitura e filtragem dos dados, mapa, referência diária, ΔP, matriz A, detectabilidade, formulação do problema, pool adaptativo (22, D13/D20), pool estático reprodutível (32+, D25), pool estático com complementaridade (22, D26), setorização, linha de base gulosa (13); salva `saidas/base_net3.pkl` |
-| `notebooks/01_formulacao_QUBO_Net3.py` / `.ipynb` | formulações F1–F4 ajustadas em amostra aleatória, validação fora da amostra, λ, QUBO → Ising e verificação; interruptor `FONTE_POOL` (D25/D26) escolhe o pool adaptativo, o estático ou o estático com complementaridade; salva `saidas/qubos.pkl` |
+| `notebooks/00_base_Net3.py` / `.ipynb` | leitura e filtragem dos dados, mapa, referência diária, ΔP, matriz A, detectabilidade, formulação do problema, pool adaptativo (22, D13/D20), pool estático reprodutível (32+, D25), pool coletivo (29, D27), campeões (D28), poda por regressão para 22 (D29), pool estático com complementaridade (22, D30), setorização, linha de base gulosa (13); salva `saidas/base_net3.pkl` |
+| `notebooks/01_formulacao_QUBO_Net3.py` / `.ipynb` | formulações F1–F4 ajustadas em amostra aleatória, validação fora da amostra, λ, QUBO → Ising e verificação; interruptor `FONTE_POOL` (D25, D29, D30) escolhe o pool adaptativo, o estático, o podado ou o estático com complementaridade (outras fontes gravam em `saidas/pool_<fonte>/`); salva `saidas/qubos.pkl` |
 | `notebooks/02_QAOA_opcao_A_Net3.py` / `.ipynb` | QAOA com Dicke e mixer XY para k = 11–14, amostragem e comparação com o sorteio; salva `saidas/qaoa_opcao_A.pkl` |
-| `notebooks/03_QAOA_opcao_B_Net3.py` / `.ipynb` | Opção B: preço por sensor, mixer R_X, todos os k ao mesmo tempo; varredura de P e amostragem; salva `saidas/qaoa_opcao_B.pkl` |
+| `notebooks/03_QAOA_opcao_B_Net3.py` / `.ipynb` | Opção B: preço por sensor, mixer R_X, todos os k ao mesmo tempo; varredura de P e amostragem; lista as configurações viáveis medidas e os nós de cada uma; salva `saidas/qaoa_opcao_B.pkl` (com todas as amostras) |
 | `notebooks/py2ipynb.py` | converte os `.py` (formato `# %%`) em `.ipynb` para o Colab |
-| [DECISOES.md](DECISOES.md) | registro completo das decisões (D01–D25), com alternativas e evidências |
+| `saidas_melhor/` | saídas do cenário de sensor "melhor" (σ = 0,04 m, D26), com os logs de execução |
+| `saidas/pool_podado/` | notebooks 01–03 rodados no pool podado por regressão (D29, `FONTE_POOL = "podado"`): `qubos.pkl`, resultados do QAOA, figuras e logs |
+| [DECISOES.md](DECISOES.md) | registro completo das decisões (D01–D30), com alternativas e evidências |
 | [PLANO_Net3.md](PLANO_Net3.md) | plano inicial e análise do exemplo do Net1 |
 
-**Como rodar.** No Colab, copie o **conteúdo** da pasta `../trabalho/` (CSV, `net3_inp/`, `notebooks/` e `saidas/`) para `MyDrive/trab_final_net3` e rode os notebooks na ordem 00 → 01 → 02. Localmente, basta Python com qiskit 2.x, qiskit-aer, scipy, pandas e matplotlib, executando a partir de `../trabalho/notebooks/`. A pasta `saidas/` já traz os resultados salvos (`.pkl`) e as figuras, então é possível abrir qualquer notebook sem rodar os anteriores.
+**Como rodar.** No Colab, copie o **conteúdo** da pasta `../trabalho/` (CSV, `net3_inp/`, `notebooks/` e `saidas/`) para `MyDrive/trab_final_net3` e rode os notebooks na ordem 00 → 01 → 02 → 03. Para o cenário do sensor melhor, troque `CENARIO_SENSOR` para `"melhor"` nos quatro notebooks (D26). Para rodar a QUBO e o QAOA no pool podado, troque `FONTE_POOL` para `"podado"` nos notebooks 01, 02 e 03 (D29); as saídas vão para `saidas/pool_podado/`. Localmente, basta Python com qiskit 2.x, qiskit-aer, scipy, pandas e matplotlib, executando a partir de `../trabalho/notebooks/`. A pasta `saidas/` já traz os resultados salvos (`.pkl`) e as figuras, então é possível abrir qualquer notebook sem rodar os anteriores.
 
 **Exemplo do Net1.** O notebook do exemplo não vai neste pacote: ele é material do professor e contém uma chave de API exposta (seção 1).

@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+
+# graphify (grafo de conhecimento gerado localmente)
+graphify-out/
+.graphify*

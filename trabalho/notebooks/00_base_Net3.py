@@ -21,6 +21,11 @@
 # **Diferença em relação ao exemplo do Net1.** O método segue a mesma linha de raciocínio do exemplo
 # (sensibilidade → discriminação → maximin), mas com correções exigidas pelo Net3: ciclo diário,
 # vazamentos simultâneos, picos de bomba, ausência de ruído nos dados simulados e 92 nós.
+#
+# **Cenários de sensor (D26).** Toda a cadeia 00 → 03 roda em dois cenários, escolhidos por `CENARIO_SENSOR`
+# na célula de configuração (ou pela variável de ambiente de mesmo nome): **"bom"** (principal, σ = 0,10 m,
+# saídas em `saidas/`) e **"melhor"** (σ = 0,04 m, melhor exatidão de mercado encontrada, saídas em
+# `saidas_melhor/`). Os quatro notebooks precisam usar o mesmo cenário.
 
 # %% [markdown]
 # ## 0. Configuração
@@ -61,7 +66,15 @@ else:
     CAMINHO_CSV = os.path.join(PASTA_PROJETO, "datasets", "main_dataset.csv")
     CAMINHO_INP = os.path.join(PASTA_PROJETO, "net3_inp", "Net3.inp")
 
-PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas")
+# ---------------- Cenário de sensor (ver DECISOES.md, D26) ----------------
+# "bom" (principal): σ = 0,10 m, saídas em saidas/. "melhor": σ = 0,04 m (melhor exatidão de mercado
+# encontrada, ±0,04% FS em 0–10 bar), saídas em saidas_melhor/. Pode ser trocado aqui ou pela variável de
+# ambiente CENARIO_SENSOR. Os notebooks 00–03 precisam usar o mesmo cenário.
+CENARIOS_SENSOR = {"bom": 0.10, "melhor": 0.04}
+CENARIO_SENSOR = os.environ.get("CENARIO_SENSOR", "bom")
+if CENARIO_SENSOR not in CENARIOS_SENSOR:
+    raise ValueError(f"CENARIO_SENSOR desconhecido: {CENARIO_SENSOR!r}")
+PASTA_SAIDAS = os.path.join(PASTA_PROJETO, "saidas" if CENARIO_SENSOR == "bom" else f"saidas_{CENARIO_SENSOR}")
 PASTA_FIGURAS = os.path.join(PASTA_SAIDAS, "figuras")
 os.makedirs(PASTA_FIGURAS, exist_ok=True)
 
@@ -70,21 +83,29 @@ NOS_BOMBA = [10, 60, 61, 601]   # D04: pressão dominada por liga/desliga de bom
 DIAS_AQUECIMENTO = 2            # D05: dias 0 e 1 = transiente inicial da simulação
 JANELA_DIAS = 7                 # D06: referência = mesma hora, +-7 dias sem vazamento
 MIN_HORAS_LIMPAS = 3            # D07: mínimo de horas com SÓ aquele vazamento ativo
-SIGMA_SENSOR = 0.10             # D08: ruído/precisão do sensor de pressão (m)
+SIGMA_SENSOR = CENARIOS_SENSOR[CENARIO_SENSOR]  # D08/D26: ruído/precisão do sensor de pressão (m)
 LIMIAR_DETECCAO = 3.0           # D09: sensor acusa se |ΔP| >= 3σ
 TAU = LIMIAR_DETECCAO ** 2      # D09: par distinguível se distância euclidiana >= 3σ  (D_jk >= 9)
-SIGMAS_TESTE = [0.05, 0.10, 0.20]  # D08: análise de sensibilidade ao valor de σ
+SIGMAS_TESTE = [0.04, 0.05, 0.10, 0.20, 0.50]  # D08: sensibilidade a σ (0,04 = melhor sensor; 0,50 = sensor comum / literatura)
 LIMIAR_FRONTEIRA = 0.20         # D12: vazamento entra no setor que concentra >= 20% do seu sinal
 MAX_QUBITS = 22                 # D13: limite de candidatos (qubits) por problema quântico
 REDUNDANCIA_POOL = 2            # D20: pool = cobertura gulosa com meta 2τ por par (cada par coberto "duas vezes")
 QUANTIL_PARES_DIFICEIS = 0.25   # D25: "pares difíceis" = quartil inferior de D_jk com os 88 candidatos inteiros
 TOP_K_CAMPEAO = 3               # D25: nº de "campeões" (melhores separadores) considerados por par difícil
 RS_POOL_ESTATICO = [1.0, 1.1, 1.25, 1.5, 2.0, 2.5, 3.0]  # D25: folgas testadas para o critério estático de pool
+N_PERMUTACOES_SHAPLEY = 50000   # D27: ordens aleatórias no Shapley Monte Carlo (2000 não convergiu)
+N_ORDENS_DIAGNOSTICO = 150      # D27: ordens das linhas testadas no diagnóstico guloso (ele depende da ordem)
+TOL_EMPATE = 1e-9               # D28: notas de um par que diferem menos que isso (relativo) contam como empate
+N_AMOSTRA_PODA = 30000          # D29: configurações aleatórias para a regressão da poda (3000 deixava o corte instável)
+K_FAIXA_PODA = (6, 20)          # D29: nº de sensores de cada configuração sorteada (mesma faixa da Opção B no notebook 01)
+POTENCIA_PESO_F2 = 4            # D16/D29: peso (1 − V/V_max)^4 da regressão F2
+N_SEMENTES_PODA = 5             # D29: sementes testadas só para medir a estabilidade do corte (a oficial é SEMENTE)
 SEMENTE = 42
 
 print("Executando no Colab:", EM_COLAB)
 print("CSV:", CAMINHO_CSV)
 print("INP:", CAMINHO_INP)
+print(f"Cenário de sensor: {CENARIO_SENSOR} (σ = {SIGMA_SENSOR} m)")
 print("Saídas em:", PASTA_SAIDAS)
 
 # %% [markdown]
@@ -416,7 +437,7 @@ print("Menores concordâncias:", corr_metodos.sort_values().head(5).round(2).to_
 #
 # No exemplo, a sensibilidade é dividida pelo desvio-padrão "natural" de cada nó. Aqui isso não faz
 # sentido: os dados não têm ruído, e esse desvio é ≈ 0 ou dominado pelos picos de bomba. Adotamos uma
-# **precisão de sensor uniforme σ = 0,10 m** e
+# **precisão de sensor uniforme σ** (0,10 m no cenário principal; 0,04 m no cenário "melhor", D26) e
 #
 # $$A_{ij} = \frac{\Delta P_{ij}}{\sigma}$$
 #
@@ -768,8 +789,11 @@ plt.savefig(f"{PASTA_FIGURAS}/06_pool.png", dpi=100, bbox_inches="tight"); plt.s
 # **Qual R usar?** A primeira versão deste experimento escolhia o **menor R da lista testada** — uma
 # escolha de conveniência (menor pool), sem checar se esse pool continuava "bom". Testando R mais baixos
 # (1,0–1,25) ficou claro que isso falha: o pool fica menor, mas **deixa de conter** a solução de 13
-# sensores conhecida (R=1,0 não consegue reduzir nada: precisa dos 26 nós inteiros; R=1,1 e 1,25 só
-# acham 14). Por isso o critério de escolha do R "oficial" aqui é outro: **o menor R, dentro da grade
+# sensores conhecida (R=1,0–1,25 só acham 14 na ordem padrão das linhas; ver ressalva na seção 11.2).
+#
+# **O ranking avalia cada nó isoladamente.** A nota de um nó não olha quais outros já estão no pool: mede
+# o mérito **individual**, não o quanto ele **completa** os outros. Por isso nós medianos sozinhos, mas
+# complementares ao grupo, ficam no fim da lista, e o pool precisa de folga (R) para alcançá-los (D25). Por isso o critério de escolha do R "oficial" aqui é outro: **o menor R, dentro da grade
 # testada, cujo diagnóstico (guloso + busca local dentro do pool, sem truncar) recupera o mesmo número de
 # sensores da linha de base da rede inteira** (`len(BASELINE_REDE)`, seção 10) — ou seja, o menor R que não
 # sacrifica qualidade pelo tamanho.
@@ -839,15 +863,17 @@ print(f"\nPool estático 'oficial' (R={R_ESCOLHIDO}, escolhido por recuperar a q
 
 # %% [markdown]
 # **Leitura.** Em nenhum R testado o critério estático se aproxima de `MAX_QUBITS` = 22 — mesmo o menor
-# caso (R = 1,0, 26 nós) fica acima, e truncar o ranking em 22 continua inviável (não cobre todos os
+# caso (R = 1,0, 25 nós) fica acima, e truncar o ranking em 22 continua inviável (não cobre todos os
 # pares). Isso confirma D24 com código reprodutível (a exploração original não ficou no repositório):
 # comprimir a cobertura para poucos nós exige um critério **adaptativo**, que olha o que já foi escolhido;
 # uma estatística por nó, isolada, não enxerga a complementaridade entre sensores.
 #
-# **R pequeno não é de graça.** R = 1,0 (sem folga nenhuma) dá o menor pool (26 nós), mas **não sobra
-# nenhuma redundância**: o guloso dentro dele não consegue remover ninguém, precisa dos 26 inteiros. Com
-# R = 1,10–1,25 o pool cresce um pouco (27–29) e já permite reduzir para 14 sensores — perto da resposta
-# conhecida (13), mas não exatamente ela. Só a partir de R = 1,5 o pool volta a conter os mesmos 13. Ou
+# **R pequeno não é de graça.** R = 1,0–1,10 (sem folga ou quase) dá o menor pool (25 nós), mas a melhor
+# solução dentro dele tem 14 sensores — perto da resposta conhecida (13), mas não exatamente ela. R = 1,25
+# cresce para 30 nós e, na ordem padrão das linhas, continua em 14 (a seção 11.2 mostra que esse pool
+# também contém 13, achado em parte das ordens). Só a partir de R = 1,5 o diagnóstico acha os 13: entre
+# os 13 estão três nós das posições 29, 31 e 32 do ranking (113, 143, 184), complementares ao grupo,
+# que um ranking individual coloca no fim da lista (D25). Ou
 # seja: existe um compromisso real entre **tamanho do pool** e **qualidade da melhor solução contida nele**,
 # e R pequeno demais sacrifica a segunda pela primeira.
 #
@@ -867,7 +893,292 @@ print(f"\nPool estático 'oficial' (R={R_ESCOLHIDO}, escolhido por recuperar a q
 # **clássica**, e não alimenta o QAOA nesta entrega.
 
 # %% [markdown]
-# ## 11.2 Complementaridade entre pares difíceis (D26)
+# ## 11.2 Ranking por contribuição coletiva dentro do pool estático (D27)
+#
+# O ranking da seção 11.1 dá nota a cada nó **isoladamente**. Aqui reordenamos os nós do pool estático
+# pela sua contribuição **ao grupo**, ainda sem montar nenhuma solução (a nota de todos os nós é calculada
+# de uma vez, sem depender de uma escolha anterior — é isso que separa este critério do guloso adaptativo).
+#
+# **Valor de um conjunto de sensores**: `F(S) = Σ_pares min(D_jk(S), τ)` — quanto de cada par já está
+# separado, contando só até o limiar.
+#
+# - **Shapley (Monte Carlo)**: sorteia uma ordem dos nós, liga-os um a um e anota quanto cada um
+#   acrescentou a F; a nota é a média sobre `N_PERMUTACOES_SHAPLEY` ordens. Um nó que repete o que outros
+#   já fazem acrescenta pouco na maioria das ordens; um nó que fecha um buraco acrescenta muito.
+# - **Insubstituibilidade**: para cada par, a fatia da separação (até τ) que o nó segura, dentre todos os
+#   nós do pool; soma sobre os pares. Determinística e sem parâmetros.
+#
+# O novo pool é o prefixo de cada ranking, com o tamanho decidido pela mesma regra de folga R (seção 11.1).
+#
+# **O diagnóstico depende da ordem das linhas**: o guloso + busca local desempata pelo primeiro nó da
+# tabela, então o mesmo conjunto de nós pode dar 13 ou 14 sensores conforme a ordem. Por isso cada pool é
+# testado em `N_ORDENS_DIAGNOSTICO` ordens aleatórias, e reportamos o menor número e a fração de ordens que
+# o atinge.
+
+# %%
+def valor_cobertura(D):
+    return np.minimum(D, TAU).sum()
+
+def shapley_cobertura(d, n_perm, semente):
+    M, rng = d.values, np.random.default_rng(semente)
+    phi = np.zeros(len(d))
+    for _ in range(n_perm):
+        D, anterior = np.zeros(M.shape[1]), 0.0
+        for i in rng.permutation(len(d)):
+            D += M[i]
+            atual = valor_cobertura(D)
+            phi[i] += atual - anterior
+            anterior = atual
+    return pd.Series(phi / n_perm, index=d.index)
+
+def insubstituibilidade(d):
+    C = np.minimum(d.values, TAU)
+    return pd.Series((C / C.sum(axis=0, keepdims=True)).sum(axis=1), index=d.index)
+
+def diagnostico_ordens(d, nos, n_ordens, semente):
+    """Sensores achados pelo guloso + busca local em várias ordens das linhas: (mínimo, fração no mínimo)."""
+    rng = np.random.default_rng(semente)
+    tamanhos = []
+    for _ in range(n_ordens):
+        dp = d.loc[list(rng.permutation(nos))]
+        tamanhos.append(len(enxugar(dp, guloso_cobertura(dp, meta=TAU)[0])))
+    tamanhos = np.array(tamanhos)
+    return int(tamanhos.min()), float((tamanhos == tamanhos.min()).mean())
+
+t0 = time.time()
+SHAPLEY = shapley_cobertura(d_pool_estatico, N_PERMUTACOES_SHAPLEY, SEMENTE)
+INSUBST = insubstituibilidade(d_pool_estatico)
+RANKINGS_COLETIVOS = {
+    "individual (11.1)": POOL_ESTATICO,
+    "Shapley": SHAPLEY.sort_values(ascending=False, kind="stable").index.tolist(),
+    "insubstituibilidade": INSUBST.sort_values(ascending=False, kind="stable").index.tolist(),
+}
+print(f"Shapley + insubstituibilidade em {time.time() - t0:.1f} s; "
+      f"Σ Shapley = {SHAPLEY.sum():.1f} = F(pool) = {valor_cobertura(d_pool_estatico.values.sum(axis=0)):.1f}")
+
+linhas_coletivo = []
+for nome, rk in RANKINGS_COLETIVOS.items():
+    for R in RS_POOL_ESTATICO:
+        if pares_faltando_meta(d_pool_estatico, rk, R * TAU) > 0:
+            continue                                   # nem o pool estático inteiro atinge essa folga
+        n = tamanho_natural_pool(d_pool_estatico, rk, R)
+        menor, frac = diagnostico_ordens(d_pool_estatico, rk[:n], N_ORDENS_DIAGNOSTICO, SEMENTE)
+        linhas_coletivo.append({"ranking": nome, "R": R, "tamanho": n,
+                                "sensores (melhor ordem)": menor, "fração de ordens": round(frac, 2)})
+TAB_COLETIVO = pd.DataFrame(linhas_coletivo)
+display(TAB_COLETIVO)
+
+posicoes = pd.DataFrame({nome: {n: rk.index(n) + 1 for n in POOL_ESTATICO}
+                         for nome, rk in RANKINGS_COLETIVOS.items()})
+display(posicoes.loc[diag_pool_estatico].sort_values("individual (11.1)"))
+
+# Pool coletivo: o menor prefixo (entre os dois rankings coletivos e as folgas testadas) que contém
+# uma solução com no máximo o nº de sensores da linha de base em TODAS as ordens testadas.
+ok = TAB_COLETIVO[(TAB_COLETIVO.ranking != "individual (11.1)")
+                  & (TAB_COLETIVO["sensores (melhor ordem)"] <= len(BASELINE_REDE))
+                  & (TAB_COLETIVO["fração de ordens"] == 1.0)]
+if ok.empty:
+    POOL_COLETIVO = POOL_ESTATICO
+    print("Nenhum ranking coletivo encolheu o pool mantendo a qualidade; mantido o pool estático.")
+else:
+    escolha = ok.sort_values(["tamanho", "R"]).iloc[0]
+    POOL_COLETIVO = RANKINGS_COLETIVOS[escolha.ranking][:int(escolha.tamanho)]
+    print(f"Pool coletivo: {len(POOL_COLETIVO)} nós ({escolha.ranking}, R = {escolha.R}); "
+          f"fora dele: {sorted(set(POOL_ESTATICO) - set(POOL_COLETIVO))}")
+print("Algum ranking cabe em MAX_QUBITS?",
+      {nome: pares_faltando_meta(d_pool_estatico, rk[:MAX_QUBITS], TAU) == 0
+       for nome, rk in RANKINGS_COLETIVOS.items()})
+
+# %% [markdown]
+# **Leitura (D27).** Os dois rankings coletivos concordam entre si e reordenam bastante a lista
+# individual: o nó 143, 31º no ranking individual, sobe para 1º–2º. O ganho existe, mas é pequeno: pela
+# insubstituibilidade, o pool cai de 32 para **29 nós**, que contêm uma solução de 13 sensores em todas as
+# ordens testadas (o de 32 só chega a 13 em parte das ordens). No Shapley, os últimos nós têm notas quase
+# empatadas (diferenças menores que o erro do sorteio), então o seu prefixo de 29 muda com a semente. Nenhum ranking, individual ou coletivo, fica viável com 22 nós: qualquer
+# prefixo de uma lista fixa precisa de 24 a 27 nós só para separar todos os pares. Para chegar a ~22 sem
+# circularidade, uma lista fixa de "melhores nós" não basta.
+
+# %% [markdown]
+# ## 11.3 Campeões por par: escolher pelo par, e não por uma lista (D28)
+#
+# As seções 11.1 e 11.2 ordenam nós numa lista e cortam um prefixo. Aqui o critério olha **cada par
+# separadamente**: para cada um dos 325 pares, fica o nó que melhor o separa (maior `d_i,jk`), o
+# **campeão** do par. O pool é a lista de todos os nós que foram campeões de pelo menos um par.
+#
+# - Não há R, limiar, ranking nem sorteio. Cada par é decidido sozinho, sem depender de outra escolha e
+#   sem usar a linha de base ou o gabarito, então o critério fica do lado seguro da fronteira de D27.
+# - Testamos três "escopos" (quem pode concorrer a campeão): a rede inteira (88 candidatos), o pool
+#   estático da seção 11.1 (32) e o pool coletivo da seção 11.2 (29).
+# - **Empates**: há nós com notas iguais em alguns pares (há até nós com linhas idênticas, ex.: 217, 219 e
+#   225, que se comportam igual em todos os pares). Sem regra explícita, o desempate fica por conta de
+#   ruído de ponto flutuante. Notas a menos de `TOL_EMPATE` (relativo) do máximo empatam, e testamos duas
+#   regras: ficar só com o empatado de menor número, ou ficar com **todos** os empatados. A regra adotada
+#   é "todos": nós empatados são intercambiáveis naquele par, então escolher um deles pelo número seria
+#   arbitrário, e nós idênticos às vezes são necessários juntos (D28). Essa escolha foi feita depois de
+#   ver que a regra "menor número" deixa pares sem separar; está registrada assim em D28.
+# - **Nós obrigatórios**: um nó é obrigatório dentro de um pool se, sem ele, algum par não se separa nem
+#   com todos os outros nós do pool juntos. Isso é lógica exata (vale para qualquer solução dentro do
+#   pool), então ele pode ser fixado em 1 fora do circuito, sem ocupar qubit.
+
+# %%
+def campeoes_por_par(d, nos, todos_empatados=False):
+    """Nós que têm a maior nota em pelo menos um par, olhando só `nos`."""
+    nos = np.array(nos)
+    X = d.loc[nos].values
+    empatado = X >= X.max(axis=0) * (1 - TOL_EMPATE)       # (nós x pares): quem está no topo de cada par
+    if todos_empatados:
+        return sorted(set(nos[np.nonzero(empatado)[0]].tolist()))
+    return sorted({int(nos[empatado[:, p]].min()) for p in range(X.shape[1])})
+
+def obrigatorios(d, nos):
+    """Nós sem os quais algum par não se separa nem com todo o resto do pool."""
+    X = d.loc[list(nos)].values
+    total = X.sum(axis=0)
+    return [n for n, linha in zip(nos, X) if np.any(total - linha < TAU - 1e-9)]
+
+ESCOPOS_CAMPEOES = {"rede inteira": CANDIDATOS, "pool estático (11.1)": POOL_ESTATICO,
+                    "pool coletivo (11.2)": POOL_COLETIVO}
+linhas_camp, CAMPEOES = [], {}
+for escopo, nos in ESCOPOS_CAMPEOES.items():
+    for regra, todos in [("menor número", False), ("todos os empatados", True)]:
+        U = campeoes_por_par(d_total, nos, todos_empatados=todos)
+        CAMPEOES[(escopo, regra)] = U
+        viavel = pares_faltando(d_total, U) == 0
+        menor, frac = diagnostico_ordens(d_total, U, N_ORDENS_DIAGNOSTICO, SEMENTE) if viavel else (None, None)
+        obr = obrigatorios(d_total, U) if viavel else []
+        linhas_camp.append({"escopo": escopo, "empate": regra, "concorrentes": len(nos), "pool": len(U),
+                            "viável": viavel, "sensores (melhor ordem)": menor,
+                            "fração de ordens": None if frac is None else round(frac, 2),
+                            "obrigatórios": obr, "qubits sem obrigatórios": len(U) - len(obr)})
+TAB_CAMPEOES = pd.DataFrame(linhas_camp)
+display(TAB_CAMPEOES)
+
+POOL_CAMPEOES = CAMPEOES[("rede inteira", "todos os empatados")]   # D28: regra de empate adotada
+quantos = pd.Series([int(np.array(CANDIDATOS)[d_total.values[:, p] >= d_total.values[:, p].max() * (1 - TOL_EMPATE)].min())
+                     for p in range(d_total.shape[1])]).value_counts()
+print(f"Pool de campeões (rede inteira): {len(POOL_CAMPEOES)} nós -> {POOL_CAMPEOES}")
+print("Pares vencidos por nó (empate contado para o de menor número):", quantos.to_dict())
+print("Em comum com o pool coletivo:", len(set(POOL_CAMPEOES) & set(POOL_COLETIVO)),
+      "| só nos campeões:", sorted(set(POOL_CAMPEOES) - set(POOL_COLETIVO)))
+
+# %% [markdown]
+# **Leitura (D28).** O critério dos campeões não garante, por construção, que todos os pares fiquem
+# separados: um par cujo melhor nó sozinho não chega ao limiar só se separa se outros campeões ajudarem
+# por acaso. Com a regra "menor número" isso falha em 1 a 3 pares em todos os escopos. Com "todos os
+# empatados", os pools ficam viáveis. Para σ = 0,10 m: rede inteira 32 nós, dentro do estático 27, dentro
+# do coletivo 24 (23 qubits sem o obrigatório), todos contendo uma solução de 13 sensores. Quando só
+# concorrem nós pré-selecionados, o pool encolhe. A auditoria com o mínimo exato e a comparação com
+# σ = 0,04 m ficam no notebook `00b_comparacao_pools_sensor_Net3`, separadas da construção (D17).
+
+# %% [markdown]
+# ## 11.4 Poda por regressão: do pool coletivo para `MAX_QUBITS` nós (D29)
+#
+# O pool coletivo da seção 11.2 (29 nós com σ = 0,10 m) não tem circularidade, mas não cabe em
+# `MAX_QUBITS`. Aqui ele é **podado**: alguns nós são descartados, sem fundir nem transformar nenhum.
+# A pergunta é quais descartar sem perder a melhor solução que o pool contém.
+#
+# **Ideia.** A regressão F2 (a mesma do notebook 01, D16) aproxima a violação por uma fórmula quadrática
+#
+# $$\hat V(x) = c + \sum_i a_i x_i + \sum_{i<j} b_{ij}\, x_i x_j .$$
+#
+# - `a_i` diz quanto a violação cai quando o nó i recebe sensor (mais negativo = mais útil).
+# - `b_ij > 0` diz que i e j juntos ajudam **menos** que a soma dos dois separados: fazem o mesmo trabalho
+#   (redundância).
+#
+# A nota de cada nó é o **efeito marginal** numa configuração típica, em que cada outro nó tem
+# chance p de estar ligado (p = fração média de sensores ligados na amostra):
+#
+# $$g_i = a_i + p \sum_{j} b_{ij}.$$
+#
+# Um nó com g muito negativo é útil e insubstituível. Um nó com g perto de zero (ou positivo) é útil, mas
+# os outros nós do pool já fazem o trabalho dele.
+#
+# **Passos** (parâmetros fixados antes de rodar, na célula de configuração):
+# 1. Separar os nós **obrigatórios** do pool (seção 11.3): sem eles algum par não se separa, então nunca
+#    são cortados. Eles também ficam fora da regressão.
+# 2. Sortear `N_AMOSTRA_PODA` configurações aleatórias dos nós livres, cada uma com k sorteado em
+#    `K_FAIXA_PODA`, e calcular a V verdadeira de cada uma.
+# 3. Ajustar a F2 (mínimos quadrados com peso (1 − V/V_max)^`POTENCIA_PESO_F2`) com termos lineares e
+#    de par.
+# 4. Calcular g e cortar os `len(pool) − MAX_QUBITS` nós livres de **maior** g. O tamanho do corte vem só
+#    do limite de qubits, não do resultado. Os obrigatórios continuam no pool como qubits comuns.
+#
+# **Circularidade (D17).** A amostra é aleatória, a regressão é ajustada uma vez e não monta nenhuma
+# solução (ao contrário do pool adaptativo, que escolhe cada nó olhando os já escolhidos). O gabarito e o
+# mínimo exato não entram aqui; a auditoria fica separada. O diagnóstico abaixo usa só o guloso, como nas
+# seções anteriores. Ressalva herdada de D27: o pool de partida foi escolhido por uma regra que usa a
+# linha de base como alvo.
+#
+# **O que não fazer com g.** A nota mede utilidade **média** em configurações aleatórias. Ela serve para
+# apontar nós redundantes (descartáveis), não para garantir que um nó está na solução ótima: fixar em 1 os
+# nós de g mais negativo foi testado e perde a solução de 13 (D29).
+
+# %%
+def nota_marginal_F2(d, nos, n_amostra, k_faixa, potencia, semente):
+    """Ajusta a F2 em configurações aleatórias de `nos` e devolve g_i = a_i + p Σ_j b_ij (Series)."""
+    rng = np.random.default_rng(semente)
+    n, M = len(nos), d.loc[list(nos)].values
+    k_min, k_max = k_faixa[0], min(k_faixa[1], n)
+    X = np.zeros((n_amostra, n))
+    for linha, k in enumerate(rng.integers(k_min, k_max + 1, size=n_amostra)):
+        X[linha, rng.choice(n, k, replace=False)] = 1
+    v = np.maximum(0.0, TAU - X @ M).sum(axis=1)                 # V verdadeira de cada configuração
+    raiz_w = np.sqrt(np.maximum(1.0 - v / v.max(), 1e-3) ** potencia)
+    iu, ju = np.triu_indices(n, k=1)
+    F = np.hstack([np.ones((n_amostra, 1)), X, X[:, iu] * X[:, ju]])   # colunas: 1, x_i, x_i x_j
+    coef, *_ = np.linalg.lstsq(F * raiz_w[:, None], v * raiz_w, rcond=None)
+    a = coef[1:n + 1]
+    Bm = np.zeros((n, n))
+    Bm[iu, ju] = Bm[ju, iu] = coef[n + 1:]
+    return pd.Series(a + X.mean() * Bm.sum(axis=1), index=list(nos))
+
+def podar_por_regressao(d, pool, tamanho_alvo, semente):
+    """Corta do pool os nós livres de maior g até sobrarem `tamanho_alvo`. Devolve (pool podado, cortados, g)."""
+    obr = obrigatorios(d, pool)
+    livres = [n for n in pool if n not in obr]
+    corte = len(pool) - tamanho_alvo
+    g = nota_marginal_F2(d, livres, N_AMOSTRA_PODA, K_FAIXA_PODA, POTENCIA_PESO_F2, semente)
+    cortados = g.sort_values(ascending=False, kind="stable").index[:corte].tolist()
+    return [n for n in pool if n not in cortados], sorted(cortados), g
+
+OBRIGATORIOS_COLETIVO = obrigatorios(d_total, POOL_COLETIVO)
+if len(POOL_COLETIVO) <= MAX_QUBITS:
+    POOL_PODADO, CORTADOS_PODA, NOTA_PODA = list(POOL_COLETIVO), [], None
+    TAB_PODA = pd.DataFrame()
+    print(f"Pool coletivo já cabe em MAX_QUBITS ({len(POOL_COLETIVO)} nós): nada a podar.")
+else:
+    print(f"Pool coletivo: {len(POOL_COLETIVO)} nós, obrigatórios {OBRIGATORIOS_COLETIVO}; "
+          f"cortar {len(POOL_COLETIVO) - MAX_QUBITS} para chegar a {MAX_QUBITS}.")
+    linhas_poda, resultados_poda = [], {}
+    for s in range(SEMENTE, SEMENTE + N_SEMENTES_PODA):
+        t0 = time.time()
+        podado, cortados, g = podar_por_regressao(d_total, POOL_COLETIVO, MAX_QUBITS, s)
+        resultados_poda[s] = (podado, cortados, g)
+        viavel = pares_faltando(d_total, podado) == 0
+        menor, frac = diagnostico_ordens(d_total, podado, N_ORDENS_DIAGNOSTICO, SEMENTE) if viavel else (None, None)
+        linhas_poda.append({"semente": s, "oficial": s == SEMENTE, "cortados": cortados, "viável": viavel,
+                            "sensores (melhor ordem)": menor,
+                            "fração de ordens": None if frac is None else round(frac, 2),
+                            "tempo (s)": round(time.time() - t0, 1)})
+    TAB_PODA = pd.DataFrame(linhas_poda)
+    display(TAB_PODA)
+    POOL_PODADO, CORTADOS_PODA, NOTA_PODA = resultados_poda[SEMENTE]
+    freq = pd.Series([n for _, c, _ in resultados_poda.values() for n in c]).value_counts()
+    print("Quantas sementes cortaram cada nó:", freq.to_dict())
+    print(f"Pool podado (semente oficial {SEMENTE}): {len(POOL_PODADO)} nós -> {sorted(POOL_PODADO)}")
+    print("Notas g (semente oficial), do mais útil ao menos útil:")
+    print(NOTA_PODA.sort_values().round(2).to_dict())
+
+# %% [markdown]
+# **Leitura (D29).** Com σ = 0,10 m, a poda corta 7 dos 28 nós livres do pool coletivo, todos do
+# aglomerado do sudeste, onde vários nós "veem" os mesmos vazamentos: 229, 237, 239, 241 e 243 saem nas 5
+# sementes; os outros 2 cortes saem de 247, 249 e 251, que têm notas quase empatadas (≈ −2,2) e trocam de
+# lugar conforme a semente. O pool podado tem exatamente `MAX_QUBITS` nós, contando o obrigatório 113 como
+# qubit comum, e o diagnóstico guloso acha 13 sensores em todas as ordens, nas 5 sementes. A auditoria
+# com o mínimo exato e a comparação com cortes aleatórios estão em D29, separadas da construção (D17).
+
+# %% [markdown]
+# ## 11.5 Complementaridade entre pares difíceis (D30)
 #
 # O ranking de 11.1 pontua cada nó **isoladamente**, por isso não enxerga **complementaridade**: dois
 # sensores medianos que, sozinhos, não separam um par difícil, mas que juntos o separam. Testamos
@@ -1021,6 +1332,10 @@ saida = {
     "pool": POOL_REDE, "d_pool": d_pool,
     "pool_estatico": POOL_ESTATICO, "d_pool_estatico": d_pool_estatico,
     "tabela_pool_estatico": TAB_POOL_ESTATICO, "diagnostico_pool_estatico": diag_pool_estatico,
+    "shapley_pool_estatico": SHAPLEY, "insubstituibilidade_pool_estatico": INSUBST,
+    "tabela_pool_coletivo": TAB_COLETIVO, "pool_coletivo": POOL_COLETIVO,
+    "tabela_campeoes": TAB_CAMPEOES, "campeoes": CAMPEOES, "pool_campeoes": POOL_CAMPEOES,
+    "pool_podado": POOL_PODADO, "cortados_poda": CORTADOS_PODA, "nota_poda": NOTA_PODA, "tabela_poda": TAB_PODA,
     "pool_estatico_complementar": POOL_ESTATICO_COMPLEMENTAR,
     "d_pool_estatico_complementar": d_pool_estatico_complementar,
     "diagnostico_pool_estatico_complementar": diag_pool_estatico_complementar,
