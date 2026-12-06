@@ -22,6 +22,7 @@ Documento de acompanhamento para o grupo. Vai do início (leitura dos dados) at�
   - Nenhum método, em nenhuma das duas opções, encontrou solução com 12 sensores.
 - **Ressalva sobre os 22 qubits**: o pool de 22 candidatos não vem de enumeração exaustiva, mas é construído pela **mesma heurística gulosa (adaptativa)** que acha os 13 sensores, só que com uma meta mais folgada — por isso ele **já contém uma solução de 13 por construção** (seção 5.4, D13, D17). Testamos um critério estático (sem etapa adaptativa) para evitar isso, e ele precisa de 32 a 85 nós para ser viável — mais do que cabe em qubits simuláveis (seção 5.5, D24/D25). Então o QAOA (A e B) opera só dentro desse pool adaptativo: ele mostra que consegue **amostrar** a solução de 13 com mais eficiência que um sorteio aleatório no mesmo espaço, mas não é uma confirmação independente, fora desse espaço, de que 13 é o mínimo real entre os 88 candidatos — isso continua sendo só o resultado da heurística clássica (D20). **Atualização (D25)**: o critério estático, embora grande demais para o QAOA, foi reconstruído com código reprodutível e, usado por inteiro (sem truncar em 22), também encontra 13 sensores — uma confirmação clássica **independente** do pool adaptativo, mesmo sem envolver o QAOA.
 - **Pool de 22 sem circularidade (D29)**: a regressão quadrática, ajustada em configurações sorteadas, aponta os nós redundantes do pool coletivo de 29 (seção 5.6). Cortando os 7 mais redundantes sobram **22 nós que ainda contêm a solução de 13** (confirmado pelo mínimo exato; cortes ao acaso só mantêm o 13 em 19% das vezes). Rodando a QUBO e o QAOA nesse pool, as duas opções encontram soluções de **13 sensores**, e a Opção B produz **13× mais** soluções viáveis que o sorteio com P = 4 (301 contra 23). Varrendo o preço P até 16 (D30, seção 9.3), P alto dá ainda mais viáveis, mas com mais sensores; somando todas as execuções, o QAOA tem 8× mais viáveis que o acaso com o mesmo total de shots, e 5× mais com 13 sensores. As soluções medidas são várias e diferentes, sempre com o núcleo 15, 113, 127, 129, 131, 143 (seção 5.8).
+- **Notebook de entrega (D31, seção 12)**: `notebooks/pipeline_Net3` roda a pipeline oficial inteira num só notebook, pronto para o Colab (baixa os dados do GitHub e instala o Qiskit): dados → guloso clássico (13) → pool sem circularidade (32 → 29 → 22) → QUBO com k livre → QAOA com varredura de P. Nele, o QAOA também chega a 13 sensores e tem ≈ 10× mais viáveis que o acaso com o mesmo total de shots, mas o 13 aparece só 2 vezes em 20 000 shots: a vantagem no mínimo depende da amostra que ajusta a QUBO.
 
 ---
 
@@ -856,9 +857,35 @@ conhecer a resposta; numa rede nova faríamos o mesmo. Duas condições: compara
 | `notebooks/py2ipynb.py` | converte os `.py` (formato `# %%`) em `.ipynb` para o Colab |
 | `saidas_melhor/` | saídas do cenário de sensor "melhor" (σ = 0,04 m, D26), com os logs de execução |
 | `saidas/pool_podado/` | notebooks 01–03 rodados no pool podado por regressão (D29, `FONTE_POOL = "podado"`): `qubos.pkl`, resultados do QAOA, figuras e logs |
-| [DECISOES.md](DECISOES.md) | registro completo das decisões (D01–D30), com alternativas e evidências |
+| `notebooks/pipeline_Net3.py` / `.ipynb` | **notebook de entrega** (D31): a pipeline oficial inteira, sem `.pkl` intermediários; grava figuras, log e `resultado_pipeline.pkl` em `saidas/pipeline/` |
+| [DECISOES.md](DECISOES.md) | registro completo das decisões (D01–D31), com alternativas e evidências |
 | [PLANO_Net3.md](PLANO_Net3.md) | plano inicial e análise do exemplo do Net1 |
 
-**Como rodar.** No Colab, copie o **conteúdo** da pasta `../trabalho/` (CSV, `net3_inp/`, `notebooks/` e `saidas/`) para `MyDrive/trab_final_net3` e rode os notebooks na ordem 00 → 01 → 02 → 03. Para o cenário do sensor melhor, troque `CENARIO_SENSOR` para `"melhor"` nos quatro notebooks (D26). Para rodar a QUBO e o QAOA no pool podado, troque `FONTE_POOL` para `"podado"` nos notebooks 01, 02 e 03 (D29); as saídas vão para `saidas/pool_podado/`. Localmente, basta Python com qiskit 2.x, qiskit-aer, scipy, pandas e matplotlib, executando a partir de `../trabalho/notebooks/`. A pasta `saidas/` já traz os resultados salvos (`.pkl`) e as figuras, então é possível abrir qualquer notebook sem rodar os anteriores.
+**Como rodar (entrega).** Abra `notebooks/pipeline_Net3.ipynb` no Colab e execute tudo: os dados são baixados do GitHub e o Qiskit é instalado na primeira célula. A varredura completa do QAOA leva ≈ 22 min numa máquina de 12 núcleos (mais no Colab gratuito); `MODO_RAPIDO = True` roda só P ∈ {2, 4, 8}.
+
+**Como rodar (estudos).** No Colab, copie o **conteúdo** da pasta `../trabalho/` (CSV, `net3_inp/`, `notebooks/` e `saidas/`) para `MyDrive/trab_final_net3` e rode os notebooks na ordem 00 → 01 → 02 → 03. Para o cenário do sensor melhor, troque `CENARIO_SENSOR` para `"melhor"` nos quatro notebooks (D26). Para rodar a QUBO e o QAOA no pool podado, troque `FONTE_POOL` para `"podado"` nos notebooks 01, 02 e 03 (D29); as saídas vão para `saidas/pool_podado/`. Localmente, basta Python com qiskit 2.x, qiskit-aer, scipy, pandas e matplotlib, executando a partir de `../trabalho/notebooks/`. A pasta `saidas/` já traz os resultados salvos (`.pkl`) e as figuras, então é possível abrir qualquer notebook sem rodar os anteriores.
 
 **Exemplo do Net1.** O notebook do exemplo não vai neste pacote: ele é material do professor e contém uma chave de API exposta (seção 1).
+
+## 12. O notebook de entrega: a pipeline oficial num só lugar (D31)
+
+Os notebooks 00 a 03 guardam todos os estudos: alternativas descartadas, dois cenários de sensor, quatro formulações de QUBO, duas opções de QAOA e vários pools. Para o avaliador, que vai rodar no Colab, isso é demais. O notebook `notebooks/pipeline_Net3` tem **só o caminho escolhido**, do começo ao fim, sem ler nenhum arquivo intermediário:
+
+1. **Dados**: leitura, episódios, mapa, referência sem ciclo diário, ΔP, matriz A e detectabilidade (seções 2 e 3 deste relatório).
+2. **Algoritmo clássico**: guloso + busca local, 13 sensores (seção 5.3). Serve só para comparação.
+3. **Pool de 22 qubits sem circularidade**: ranking individual (32 nós) → insubstituibilidade (29) → poda por regressão (22), seções 5.5, 5.6 e 5.8. O pool sai idêntico ao do notebook 00.
+4. **QUBO com k livre**: "nº de sensores + P × violação aproximada", sem fixar quantos sensores (seção 9).
+5. **QAOA**: mixer R_X, varredura P ∈ {1, 2, 4, 8, 16}, cada medição julgada pela violação verdadeira (seção 7.5), e comparação com um sorteio do mesmo total de shots.
+
+Ele baixa o CSV e o `Net3.inp` do GitHub, instala o Qiskit se faltar e grava as figuras em `saidas/pipeline/`.
+
+**Resultado da rodada completa** (QAOA em 22 min com 12 núcleos):
+
+| orçamento igual (20 000 shots) | shots viáveis | menor k viável | viáveis com 13 sensores | viáveis com 14 sensores |
+|---|---|---|---|---|
+| QAOA, 10 execuções somadas | 2404 | 13 | 2 | 136 |
+| sorteio uniforme | 249 | 14 | 0 | 32 |
+
+- O QAOA chega aos mesmos 13 sensores do algoritmo clássico e gera ≈ 10× mais configurações viáveis que o acaso.
+- As duas soluções de 13 vieram de P = 2 com 2 camadas e contêm o mesmo núcleo de 6 nós de antes (15, 113, 127, 129, 131, 143).
+- **Ponto de atenção**: com a QUBO do notebook 01, o QAOA mediu 10 shots com 13 sensores, vindos de cinco execuções diferentes; aqui, só 2, de uma execução. O pool é o mesmo; o que muda é a amostra aleatória que ajusta a regressão da QUBO. A vantagem do QAOA no número mínimo de sensores é real, mas pequena e sensível a essa amostra. Já a vantagem em número de viáveis (≈ 10×) se repetiu nas duas rodadas.

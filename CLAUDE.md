@@ -11,7 +11,7 @@ O ponto de partida é o exemplo do professor para a rede Net1 (`exemplo/Copy_of_
 ## Documentos principais (ler antes de mudar a metodologia)
 
 - [docs/PLANO_Net3.md](docs/PLANO_Net3.md) — o plano original. Seção 1 dissecando o exemplo Net1 e listando os erros dele que não devem ser repetidos; seção 2 com o diagnóstico do Net3 (ciclo diário, vazamentos sobrepostos, nós ruidosos de bomba, degenerescência do maximin); seção 3 com as etapas planejadas. Partes do plano foram superadas por decisões posteriores: quando houver conflito, vale o `DECISOES.md`.
-- [docs/DECISOES.md](docs/DECISOES.md) — registro de **todas** as decisões metodológicas, numeradas D01…D30 (contexto, decisão, porquê, alternativas, evidência, status). É a fonte de verdade e a base da seção de Metodologia do artigo. O código e o markdown dos notebooks citam esses códigos (`# D09: ...`). Ao final há "Decisões ainda pendentes".
+- [docs/DECISOES.md](docs/DECISOES.md) — registro de **todas** as decisões metodológicas, numeradas D01…D31 (contexto, decisão, porquê, alternativas, evidência, status). É a fonte de verdade e a base da seção de Metodologia do artigo. O código e o markdown dos notebooks citam esses códigos (`# D09: ...`). Ao final há "Decisões ainda pendentes".
 - [docs/RELATORIO_GRUPO_Net3.md](docs/RELATORIO_GRUPO_Net3.md) — relatório de acompanhamento para o grupo, em linguagem acessível, com os resultados até as rodadas de 22 qubits. Útil para saber rapidamente o estado atual e os números já obtidos.
 - [docs/DescricaoTrabalho.pdf](docs/DescricaoTrabalho.pdf) — descrição do trabalho.
 - [docs/Planejamento.md](docs/Planejamento.md), [docs/Estudo.md](docs/Estudo.md) — planejamento e notas de estudo do grupo.
@@ -30,9 +30,12 @@ trabalho/
   saidas/                               # .pkl intermediários + figuras/ (cenário de sensor principal, σ = 0,10 m)
   saidas_melhor/                        # mesma cadeia no cenário de sensor "melhor" (σ = 0,04 m, D26) + logs de execução
   saidas/pool_podado/                   # notebooks 01–03 no pool podado por regressão (D29, FONTE_POOL=podado) + logs
+  saidas/pipeline/                      # figuras, resultado e log do notebook único da pipeline oficial (D31)
 ```
 
-Os notebooks formam uma cadeia; cada um lê os `.pkl` do anterior em `saidas/`:
+**Notebook de entrega (D31):** `pipeline_Net3` roda a pipeline oficial inteira num só notebook, sem ler nenhum `.pkl`: dados → guloso clássico → pool sem circularidade (estático D25 → coletivo D27 → poda por regressão D29, 22 qubits) → QUBO com k livre (F2 + calibração) → QAOA Opção B com varredura de P (D30) → comparação com o acaso de mesmo orçamento. Baixa o CSV e o `Net3.inp` do GitHub se não os achar localmente e instala o Qiskit se faltar (Colab). `MODO_RAPIDO = True` roda só P ∈ {4, 8}. Grava em `saidas/pipeline/`. É o notebook que o avaliador roda; os notebooks 00–03 continuam como registro dos estudos.
+
+Os notebooks 00–03 formam uma cadeia; cada um lê os `.pkl` do anterior em `saidas/`:
 
 | notebook | papel | lê | grava |
 |---|---|---|---|
@@ -71,6 +74,12 @@ Rodar 01 → 03 no pool podado por regressão (D29) sem sobrescrever o pool adap
 
 ```bash
 cd trabalho/notebooks && for nb in 01_formulacao_QUBO_Net3 02_QAOA_opcao_A_Net3 03_QAOA_opcao_B_Net3; do FONTE_POOL=podado ../../.venv/bin/python $nb.py; done
+```
+
+Rodar o notebook único da pipeline oficial (D31; ≈ 25 min aqui, a maior parte no QAOA):
+
+```bash
+cd trabalho/notebooks && ../../.venv/bin/python pipeline_Net3.py
 ```
 
 Criar o `.venv` (não versionado), se não existir:

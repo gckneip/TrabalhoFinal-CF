@@ -656,6 +656,39 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
 - **Limitações**: a varredura multiplica o custo (10 execuções); a vantagem sobre o acaso em k = 13 é de poucos shots (10 contra 2), estatisticamente frágil; a regra a priori dos 50% foi definida antes e falhou, e não foi testada outra regra a priori. No pool adaptativo, P = 8 e 16 não foram rodados (`saidas/` continua com P ∈ {1, 2, 4}).
 - **Status**: adotada para o pool podado. `P_CALIBRADO` continua sendo calculado no notebook 01 e entra na grade do 03 quando existir.
 
+## D31 — Notebook único da pipeline oficial para a entrega (`pipeline_Net3`)
+
+- **Contexto**: a cadeia 00 → 01 → 02/03 tem vários estudos, alternativas e interruptores (`CENARIO_SENSOR`, `FONTE_POOL`) e depende de `.pkl` intermediários num Google Drive. O avaliador vai rodar no Colab, onde vários notebooks separados e uma pasta no Drive atrapalham.
+- **Decisão**: um notebook novo, `trabalho/notebooks/pipeline_Net3.py` / `.ipynb`, com **só a pipeline oficial**, do começo ao fim, sem ler nenhum `.pkl`. Os notebooks 00–03 ficam como estão, como registro dos estudos.
+  1. **Dados** (D01–D10): leitura, episódios, mapa, referência sem ciclo diário, ΔP, A = ΔP/σ, detectabilidade (com a tabela de σ), matriz d com o cenário nulo e a violação V.
+  2. **Algoritmo clássico** (D14, D19): guloso de cobertura + busca local, 13 sensores. Usado só para comparação.
+  3. **Pool sem circularidade**: ranking individual (D25, R = 1,5, 32 nós) → insubstituibilidade (D27, R = 1,25, 29 nós) → poda por regressão (D29, 22 nós). A folga R é escolhida pela qualidade do diagnóstico, com o **tamanho** da solução clássica como referência. A decisão do grupo é que isso **não é circularidade**: a nota de cada nó é individual, e bons nós individuais não são necessariamente bons coletivamente, então a folga é o que permite alcançar os nós complementares. A regra nunca usa os nós da solução clássica. O Shapley de D27 não entra (não passou na exigência de 13 em todas as ordens) e a poda roda só na semente oficial (a estabilidade em 5 sementes está em D29).
+  4. **QUBO com k livre** (D16, D18-B, D22): F2 com termos lineares ajustada numa amostra com k uniforme em 6–20, calibração V ≈ α·V̂ + β, validação numa amostra nova e a tabela do que cada P favorece.
+  5. **QAOA da Opção B** (D23, D30): |+⟩^⊗22, mixer R_X, p ≤ 2, varredura P ∈ {1, 2, 4, 8, 16}, avaliação de cada shot pela V verdadeira, configurações viáveis e nós escolhidos, mapa da solução e comparação com o acaso de mesmo orçamento.
+- **Para o Colab**: instala `qiskit>=2,<3` e `qiskit-aer` se faltarem; baixa `main_dataset.csv` e `Net3.inp` do repositório público no GitHub se não os achar localmente; grava figuras e `resultado_pipeline.pkl` em `saidas/pipeline/`. `MODO_RAPIDO = True` roda só P ∈ {2, 4, 8} (≈ 60% do tempo).
+- **Ficaram de fora** (por pedido do grupo): Opção A, formulações F1/F3/F4, pool adaptativo (D20), campeões (D28), setorização, cenário σ = 0,04 m, auditoria exata e verificação QUBO = Ising.
+- **Diferença em relação ao notebook 01**: o pool é idêntico ao de D29, mas a QUBO não. No 01, as amostras de ajuste vêm do mesmo gerador aleatório que antes sorteou as amostras da Opção A; aqui o gerador começa direto na Opção B. As duas QUBOs são estatisticamente equivalentes (Spearman 0,92 na amostra de teste; fração viável no topo 1%: 7% em P = 4, 27% em P = 8 e 33% em P = 16, contra 7%, 23% e 43% no 01), mas os ângulos e as medições mudam. Cada execução (P, p) agora tem sorteio próprio (`default_rng([SEMENTE, 100·P, p])`), então o modo rápido reproduz exatamente as execuções correspondentes da varredura completa.
+- **Resultado (σ = 0,10 m, QAOA em 22 min com 12 núcleos)**:
+
+  | P | p | k mediano | shots viáveis (de 2000) | menor k viável |
+  |---|---|---|---|---|
+  | 1 | 1 / 2 | 10 / 9 | 3 / 2 | 14 / 14 |
+  | 2 | 1 / 2 | 12 / 13 | 58 / 107 | 14 / **13** |
+  | 4 | 1 / 2 | 13 / 14 | 110 / 336 | 14 / 14 |
+  | 8 | 1 / 2 | 13 / 15 | 163 / 507 | 14 / 14 |
+  | 16 | 1 / 2 | 16 / 15 | **663** / 455 | 14 / 14 |
+  | uniforme | — | 11 | 33 | 13 |
+
+  | orçamento igual (20 000 shots) | shots viáveis | menor k viável | viáveis com k = 13 | viáveis com k = 14 |
+  |---|---|---|---|---|
+  | QAOA, 10 execuções somadas | 2404 | 13 | 2 | 136 |
+  | sorteio uniforme | 249 | 14 | 0 | 32 |
+
+  As duas soluções de 13 sensores medidas (P = 2, p = 2, um shot cada) são (15, 113, 127, 129, 131, 143, 184, 211, 215, 225, 253, 255, 259) e (15, 113, 127, 129, 131, 143, 209, 213, 219, 225, 249, 253, 263). Ambas contêm o núcleo 15, 113, 127, 129, 131, 143 de D29/D30.
+- **Leitura**: o QAOA chega ao mesmo número de sensores da solução clássica (13) e produz ≈ 10× mais configurações viáveis que o acaso com o mesmo orçamento; no mesmo k = 14, 136 contra 32. A vantagem em k = 13 é pequena e frágil: 2 shots, contra 10 com a QUBO do notebook 01, e o 13 apareceu em um só (P, p) aqui, contra cinco lá. A diferença vem só da amostra aleatória que ajusta a QUBO. Por isso o modo rápido inclui P = 2.
+- **Limitações**: o resultado em k = 13 depende da amostra da regressão (acima); o modo rápido foi definido depois de ver que P = 1 e 16 não acharam 13 em nenhuma das duas rodadas registradas, então serve só para encurtar a execução, e a resposta oficial é a da varredura completa; o tempo no Colab gratuito (2 núcleos) não foi medido.
+- **Status**: adotada como notebook de entrega.
+
 ---
 
 ## Decisões ainda pendentes
