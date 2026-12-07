@@ -24,7 +24,6 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc}
 
-\graphicspath{{../../trabalho/saidas/pipeline/}}
 
 \newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 
@@ -47,7 +46,7 @@ na rede-exemplo 3 do EPANET via QUBO e QAOA}
 \begin{abstract}
   Early leak detection in water distribution networks supports target 6.4 of the
   Sustainable Development Goals. We formulate pressure-sensor placement on EPANET
-  Example Network 3 (88 candidate nodes) as a covering problem: find the smallest
+  Example Network 3 (92 candidate nodes) as a covering problem: find the smallest
   node set that detects and distinguishes the 25 detectable leaks. We reduce the
   candidates to 22 qubits without using any solution of the problem, approximate the
   constraint violation with a regression-fitted QUBO and solve it with simulated QAOA,
@@ -60,7 +59,7 @@ na rede-exemplo 3 do EPANET via QUBO e QAOA}
 \begin{resumo}
   A detecção precoce de vazamentos em redes de abastecimento de água contribui para a
   Meta 6.4 dos Objetivos de Desenvolvimento Sustentável. Formulamos a escolha de sensores
-  de pressão na rede-exemplo 3 do EPANET (88 nós candidatos) como um problema de cobertura: o
+  de pressão na rede-exemplo 3 do EPANET (92 nós candidatos) como um problema de cobertura: o
   menor conjunto de nós que detecta e distingue os 25 vazamentos detectáveis. Reduzimos
   os candidatos a 22 qubits sem usar nenhuma solução do problema, aproximamos a violação
   das restrições por uma QUBO ajustada por regressão e a resolvemos com QAOA simulado,
@@ -108,7 +107,7 @@ topologia específica dessa rede.
 As contribuições são quatro. (i) Um procedimento para transformar séries de pressão
 simuladas em uma matriz de sensibilidade e em um problema de cobertura bem definido,
 incluindo a remoção do ciclo diário de pressão, que de outro modo faz o horário de pico
-de consumo parecer vazamento. (ii) Uma redução dos 88 candidatos a 22 qubits que não usa
+de consumo parecer vazamento. (ii) Uma redução dos 92 candidatos a 22 qubits que não usa
 nenhuma solução do problema e que, verificada depois por programação inteira, preserva o
 ótimo. (iii) Uma formulação QUBO por regressão em que o número de sensores fica livre,
 controlado por um preço por sensor, validada fora da amostra de ajuste. (iv) Uma avaliação
@@ -138,7 +137,20 @@ de heurísticas clássicas isoladas.
 
 % ============================================================================
 \section{Dados e pré-processamento}
+\label{sec:dados}
 % ============================================================================
+
+O método tem cinco etapas. Dos dados de pressão, construímos uma matriz de sensibilidade e
+definimos o problema de cobertura (Seções~\ref{sec:dados} e~\ref{sec:formulacao}). Uma
+heurística gulosa clássica resolve esse problema de forma aproximada
+(Seção~\ref{sec:guloso}). Os 88 candidatos são então reduzidos a um pool de 22 qubits
+(Seção~\ref{sec:pool}), a violação das restrições é aproximada por uma QUBO
+(Seção~\ref{sec:qubo}) e o QAOA é otimizado e medido (Seção~\ref{sec:qaoa}). A solução gulosa
+é a referência de todo esse passo a passo: o número de sensores que ela encontra é a meta
+usada para calibrar a construção do pool, que deve continuar admitindo uma solução desse
+tamanho, e é o valor com que comparamos o QAOA. Só esse número é usado; os nós escolhidos
+pelo guloso não entram em nenhuma etapa. Ao final, um solver exato verifica, à parte, o
+quanto cada método se aproximou do ótimo.
 
 \subsection{A rede e o conjunto de dados}
 
@@ -163,7 +175,7 @@ exatamente com os 92 nós dos dados (Figura~\ref{fig:mapa}).
 
 Quatro nós junto às bombas (10, 60, 61 e 601) são excluídos do conjunto de candidatos:
 sua pressão é dominada pelo acionamento das bombas (desvio padrão de até $\approx 13$~m),
-de modo que um sensor ali mediria a operação da bomba, não o vazamento. Sobram 88 nós
+de modo que um sensor ali mediria a operação normal da bomba em vez de qualquer vazamento. Sobram 88 nós
 candidatos a sensor.
 
 \subsection{O ciclo diário de pressão}
@@ -180,8 +192,12 @@ A referência de operação normal adotada é a mediana da pressão do mesmo nó
 \emph{mesma hora do dia}, nos sete dias anteriores e nos sete posteriores sem vazamento
 ativo. O efeito de um vazamento é medido no resíduo, a medida menos a referência
 (Figura~\ref{fig:ciclo}). Os dois primeiros dias de simulação, ainda em regime transiente,
-ficam fora da referência. Com essa correção, a fração dos valores atípicos que cai em horas
-de vazamento sobe de 19{,}7\% para 69{,}4\%, contra 18{,}6\% de horas de vazamento no total.
+ficam fora da referência. Para medir o efeito dessa correção, marcamos como atípica toda
+leitura que se afasta mais de três desvios-padrão da média do próprio nó e contamos quantas
+delas caem em horas com algum vazamento ativo. Se as leituras atípicas não tivessem relação
+com os vazamentos, essa fração seria a das horas com vazamento, 18{,}6\%. Na pressão medida,
+ela é 19{,}7\%: praticamente o acaso, porque os valores extremos vêm do ciclo diário. No
+resíduo, ela sobe para 72{,}7\%.
 
 \begin{figure}[htb]
   \centering
@@ -196,9 +212,9 @@ de vazamento sobe de 19{,}7\% para 69{,}4\%, contra 18{,}6\% de horas de vazamen
 \subsection{Matriz de sensibilidade e detectabilidade}
 
 O efeito do vazamento $j$ sobre o nó $i$, $\Delta P_{ij}$, é a mediana do resíduo de $i$
-nas horas em que \emph{somente} $j$ está vazando. Nos cinco episódios com menos de três
-dessas horas, a mediana usa todas as horas do episódio, mesmo com outro vazamento
-simultâneo. Como os dados simulados não têm ruído, adotamos um ruído de sensor de
+nas horas em que \emph{somente} $j$ está vazando. Cinco episódios (nós 111, 119, 171, 193 e
+257) se sobrepõem quase inteiramente a outros vazamentos e têm menos de três horas em que
+vazam sozinhos; para eles, a mediana usa todas as horas do episódio. Como os dados simulados não têm ruído, adotamos um ruído de sensor de
 $\sigma = 0{,}1$~m. Para comparação, um transdutor industrial de baixo custo tem exatidão
 nominal de $\pm 1\%$ do fundo de escala \cite{xdb304}, cerca de $\pm 1$~m numa faixa de
 10~bar. Parte desse erro é sistemática (desvio de zero e de ganho) e se cancela no
@@ -208,15 +224,7 @@ ruído, definimos a matriz de sensibilidade padronizada
 \begin{equation}
   A_{ij} = \frac{\Delta P_{ij}}{\sigma},
 \end{equation}
-representando quantos desvios-padrão de ruído o vazamento $j$ provoca no nó $i$
-(Figura~\ref{fig:matrizA}).
-
-\begin{figure}[htb]
-  \centering
-  \includegraphics[width=0.9\linewidth]{04_matriz_A.png}
-  \caption{Matriz de sensibilidade $A_{ij}$ (candidatos $\times$ vazamentos).}
-  \label{fig:matrizA}
-\end{figure}
+representando quantos desvios-padrão de ruído o vazamento $j$ provoca no nó $i$.
 
 Um sensor no nó $i$ \textbf{detecta} o vazamento $j$ se $|A_{ij}| \ge 3$ (desvio de
 $3\sigma$). Com esse limiar, apenas 25 dos 50 vazamentos são detectáveis. Os outros 25 não
@@ -236,6 +244,7 @@ detectáveis mais o nulo, há $\binom{26}{2} = 325$ pares a distinguir.
 
 % ============================================================================
 \section{Formulação do problema}
+\label{sec:formulacao}
 % ============================================================================
 
 Definimos $x_i \in \{0,1\}$ como a variável indicando se o nó $i$ recebe um sensor. O
@@ -252,21 +261,19 @@ $V(x) = \sum_{(j,k)} \max(0,\, \tau - D_{jk}(x))$, que vale zero exatamente quan
 configuração é viável (todos os pares distinguidos).
 
 \subsection{Linha de base clássica}
+\label{sec:guloso}
 
-Uma heurística gulosa (acrescenta a cada passo o nó que mais reduz $V$, até $V=0$, com
+Em redes reais, com centenas ou milhares de nós candidatos, esse problema dificilmente é
+resolvido de forma ótima por métodos clássicos: o custo da busca exata cresce
+exponencialmente, e na prática usam-se heurísticas, sem garantia de otimalidade. Aqui, uma
+heurística gulosa (acrescenta a cada passo o nó que mais reduz $V$, até $V=0$, com
 garantia de aproximação logarítmica por submodularidade \cite{wolsey1982}) seguida de
 busca local de refinamento encontra uma solução com 13 sensores: nós
-$\{15, 111, 121, 127, 129, 131, 184, 195, 209, 215, 217, 243, 253\}$
-(Figura~\ref{fig:guloso}). A heurística não garante o ótimo e serve só de comparação para o
-QAOA; seus nós não entram na construção do problema quântico. Na
-Seção~\ref{sec:resultados}, um solver exato confirma que 13 é o mínimo.
-
-\begin{figure}[htb]
-  \centering
-  \includegraphics[width=0.7\linewidth]{05_guloso.png}
-  \caption{Trajetória da heurística gulosa até a cobertura completa dos 325 pares.}
-  \label{fig:guloso}
-\end{figure}
+$\{15, 111, 121, 127, 129, 131, 184, 195, 209, 215, 217, 243, 253\}$. Essa solução dá
+o norte para a formulação quântica: o seu tamanho, 13 sensores, é a referência usada na
+construção do pool de qubits (Seção~\ref{sec:pool}) e na avaliação do QAOA, mas os seus nós
+não entram no problema quântico. Como a instância é pequena, um solver exato pode ser usado ao final
+(Seção~\ref{sec:resultados}) e confirma que 13 é o mínimo.
 
 % ============================================================================
 \section{Redução do espaço de busca: o pool de 22 qubits}
@@ -302,8 +309,7 @@ viáveis isoladamente. Por isso a redução abaixo trata a rede como um único p
       node distance=7mm]
     \node[ponta] (ini) {88 candidatos a sensor\\[-1pt]
       {\normalfont 92 junções menos os 4 nós de bomba}};
-    \node[etapa, below=of ini] (p1) {\textbf{Passo 1: ranking individual}
-      (Tab.~\ref{tab:top10_notas} e~\ref{tab:ranking32})\\
+    \node[etapa, below=of ini] (p1) {\textbf{Passo 1: ranking individual}\\
       Nota fixa de cada nó, calculada uma vez: (a) contribuição somada nos 325 pares
       $+$ (b) vezes entre os 3 melhores separadores dos 82 pares difíceis.\\
       Pool estático = menor prefixo do ranking que cobre todos os pares com folga
@@ -311,14 +317,14 @@ viáveis isoladamente. Por isso a redução abaixo trata a rede como um único p
     \node[etapa, below=of p1] (p2) {\textbf{Passo 2: contribuição ao grupo}
       (Tab.~\ref{tab:insubst29})\\
       Reordena os 32 nós pela \emph{insubstituibilidade}: a fatia de cada par que só aquele
-      nó segura. Pool coletivo = prefixo com folga $R=1{,}25$; saem 189, 193 e 195.};
+      nó segura.};
     \node[etapa, below=of p2] (p3) {\textbf{Passo 3: poda por regressão}
       (Tab.~\ref{tab:poda22})\\
       O nó 113 é obrigatório (sem ele um par não se separa) e fica fora da regressão.
       Uma regressão quadrática da violação, ajustada em 30\,000 configurações aleatórias dos
       28 nós livres, dá a nota $g_i$ de cada nó; os 7 de maior $g$ (mais redundantes) saem.};
     \node[ponta, below=of p3] (fim) {Pool final: 22 nós $=$ 22 qubits\\[-1pt]
-      {\normalfont viável; o guloso restrito a ele acha 13 sensores em todas as ordenações}};
+      {\normalfont todos os 325 pares ainda separáveis}};
     \draw[seta] (ini) -- (p1);
     \draw[seta] (p1) -- node[right, nota] {32 nós: ainda acima de 22 qubits} (p2);
     \draw[seta] (p2) -- node[right, nota] {29 nós: ainda acima de 22 qubits} (p3);
@@ -338,102 +344,34 @@ viáveis isoladamente. Por isso a redução abaixo trata a rede como um único p
 
 \subsection{Passo 1: ranking individual e pool estático}
 
-Cada nó $i$ recebe duas notas, calculadas uma única vez sobre os 88 candidatos e sem olhar o
-que já foi escolhido:
+Cada nó $i$ recebe duas notas, calculadas uma única vez sobre os 88 candidatos:
 \begin{enumerate}[label=(\alph*)]
   \item \textbf{contribuição somada}, $\sum_{(j,k)} d_{i,jk}$: quanto o nó separa, somado
   sobre os 325 pares;
-  \item \textbf{campeão}: em quantos dos 82 pares difíceis (o quartil inferior de $D_{jk}$
-  com todos os candidatos) o nó está entre os 3 melhores separadores.
+  \item \textbf{campeão}: em quantos dos 82 pares difíceis o nó está entre os 3 melhores
+  separadores. Os pares difíceis são o quarto dos 325 pares com menor distância $D_{jk}$
+  mesmo com sensores em todos os 88 candidatos: vazamentos cujas impressões digitais se
+  parecem muito e que poucos nós conseguem separar.
 \end{enumerate}
-As duas notas são normalizadas para $[0,1]$ e somadas; o ranking individual ordena os nós por
-essa soma. A Tabela~\ref{tab:top10_notas} mostra por que as duas notas são necessárias: a
-nota (a) é dominada pelo nó 15 e pelos nós junto ao Tanque~2 (239--255), que respondem
-fortemente aos vazamentos grandes, e vários deles (15, 239, 241) não são campeões de nenhum
-par difícil; a nota (b) traz nós como 127, 129 e 193, de contribuição total pequena e
-decisivos justamente nesses pares.
+As duas notas são normalizadas para $[0,1]$ e somadas, e o ranking individual ordena os nós
+por essa soma. Elas se complementam: a nota (a) favorece o nó 15 e os nós junto ao Tanque~2
+(239--255), que respondem fortemente aos vazamentos grandes, mas vários deles (15, 239, 241)
+não estão entre os melhores separadores de nenhum par difícil; a nota (b) traz nós como 127,
+129 e 193, de contribuição total pequena, mas decisivos justamente nesses pares.
 
-\begin{table}[htbp]
-  \centering
-  \small
-  \caption{Os 10 melhores nós por cada uma das notas do ranking individual. A contribuição
-  somada está em milhares (as distâncias $d_{i,jk}$ são adimensionais, em unidades de
-  $\sigma^2$); a nota final é a soma das duas notas normalizadas, entre 0 e 2.}
-  \label{tab:top10_notas}
-  \begin{tabular}{@{}rrrrr@{}}
-    \multicolumn{5}{c}{(a) contribuição somada} \\
-    \toprule
-    pos. & nó & $\sum d_{i,jk}$ ($10^3$) & campeão & nota \\
-    \midrule
-1 & 15 & 106{,}1 & 0 & 1{,}00 \\
-2 & 243 & 88{,}0 & 1 & 0{,}89 \\
-3 & 50 & 83{,}1 & 7 & 1{,}22 \\
-4 & 255 & 80{,}6 & 14 & 1{,}63 \\
-5 & 253 & 80{,}3 & 16 & 1{,}76 \\
-6 & 251 & 78{,}4 & 6 & 1{,}11 \\
-7 & 247 & 78{,}0 & 2 & 0{,}86 \\
-8 & 249 & 78{,}0 & 2 & 0{,}86 \\
-9 & 241 & 77{,}9 & 0 & 0{,}73 \\
-10 & 239 & 77{,}5 & 0 & 0{,}73 \\
-    \bottomrule
-  \end{tabular}
-  \hspace{1.2em}
-  \begin{tabular}{@{}rrrrr@{}}
-    \multicolumn{5}{c}{(b) campeão nos pares difíceis} \\
-    \toprule
-    pos. & nó & campeão & $\sum d_{i,jk}$ ($10^3$) & nota \\
-    \midrule
-1 & 253 & 16 & 80{,}3 & 1{,}76 \\
-2 & 255 & 14 & 80{,}6 & 1{,}63 \\
-3 & 127 & 14 & 2{,}1 & 0{,}89 \\
-4 & 193 & 13 & 3{,}7 & 0{,}84 \\
-5 & 129 & 11 & 2{,}1 & 0{,}70 \\
-6 & 231 & 10 & 76{,}0 & 1{,}34 \\
-7 & 195 & 10 & 3{,}8 & 0{,}65 \\
-8 & 229 & 9 & 75{,}9 & 1{,}28 \\
-9 & 259 & 9 & 19{,}4 & 0{,}74 \\
-10 & 257 & 9 & 12{,}5 & 0{,}67 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+Escolher cegamente os primeiros nós do ranking não basta. A nota mede o mérito de cada nó
+isolado, e os melhores individuais tendem a repetir o mesmo trabalho: muitos respondem aos
+mesmos vazamentos grandes. Alguns pares difíceis, por outro lado, dependem de nós medianos
+quando vistos sozinhos, mas que completam o grupo. É como montar um time só com os
+melhores atacantes e ficar sem goleiro. Por isso o pool estático não para no menor prefixo
+do ranking que já separa todos os pares: ele é o menor prefixo que separa cada par com folga
+$R\cdot\tau$.
 
-O tamanho do pool estático é o menor prefixo do ranking que cobre todos os pares com folga
-$R\cdot\tau$. Sem folga ($R=1$ ou $1{,}1$) bastam 25 nós, mas o melhor que o guloso acha
-dentro deles são 14 sensores; com $R=1{,}25$, 30 nós e ainda 14. A partir de $R=1{,}5$ o
-prefixo (32 nós) já contém uma solução de 13 sensores, e esse é o $R$ adotado. A folga é
-necessária porque a nota mede o mérito \emph{individual}: nós medianos sozinhos, mas
-complementares ao grupo (113, 143 e 184, nas últimas posições da Tabela~\ref{tab:ranking32}),
-só entram no pool quando a lista é estendida além do mínimo.
-
-\begin{table}[htbp]
-  \centering
-  \small
-  \caption{Ranking individual: os 32 primeiros nós, que formam o pool estático ($R=1{,}5$).
-  Colunas como na Tabela~\ref{tab:top10_notas}.}
-  \label{tab:ranking32}
-  \begin{tabular}{@{}rrrrr@{\hspace{2.2em}}rrrrr@{}}
-    \toprule
-    pos. & nó & $\sum d$ ($10^3$) & campeão & nota & pos. & nó & $\sum d$ ($10^3$) & campeão & nota \\
-    \midrule
-1 & 253 & 80{,}3 & 16 & 1{,}76 & 17 & 217 & 41{,}6 & 5 & 0{,}70 \\
-2 & 255 & 80{,}6 & 14 & 1{,}63 & 18 & 219 & 41{,}6 & 5 & 0{,}70 \\
-3 & 231 & 76{,}0 & 10 & 1{,}34 & 19 & 225 & 41{,}6 & 5 & 0{,}70 \\
-4 & 229 & 75{,}9 & 9 & 1{,}28 & 20 & 129 & 2{,}1 & 11 & 0{,}70 \\
-5 & 50 & 83{,}1 & 7 & 1{,}22 & 21 & 257 & 12{,}5 & 9 & 0{,}67 \\
-6 & 251 & 78{,}4 & 6 & 1{,}11 & 22 & 195 & 3{,}8 & 10 & 0{,}65 \\
-7 & 237 & 68{,}9 & 7 & 1{,}08 & 23 & 211 & 40{,}3 & 3 & 0{,}56 \\
-8 & 15 & 106{,}1 & 0 & 1{,}00 & 24 & 209 & 32{,}4 & 4 & 0{,}55 \\
-9 & 243 & 88{,}0 & 1 & 0{,}89 & 25 & 131 & 2{,}1 & 8 & 0{,}51 \\
-10 & 127 & 2{,}1 & 14 & 0{,}89 & 26 & 213 & 41{,}3 & 2 & 0{,}51 \\
-11 & 247 & 78{,}0 & 2 & 0{,}86 & 27 & 189 & 2{,}1 & 7 & 0{,}45 \\
-12 & 249 & 78{,}0 & 2 & 0{,}86 & 28 & 215 & 41{,}5 & 1 & 0{,}45 \\
-13 & 193 & 3{,}7 & 13 & 0{,}84 & 29 & 113 & 4{,}0 & 6 & 0{,}41 \\
-14 & 259 & 19{,}4 & 9 & 0{,}74 & 30 & 263 & 8{,}9 & 5 & 0{,}39 \\
-15 & 241 & 77{,}9 & 0 & 0{,}73 & 31 & 143 & 41{,}6 & 0 & 0{,}39 \\
-16 & 239 & 77{,}5 & 0 & 0{,}73 & 32 & 184 & 2{,}0 & 6 & 0{,}39 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+A folga é calibrada pela referência gulosa. Sem folga ($R=1$ ou $1{,}1$) bastam 25 nós, mas
+o melhor que o guloso acha dentro deles são 14 sensores, um a mais que na rede inteira; com
+$R=1{,}25$, são 30 nós e ainda 14. Com $R=1{,}5$, o prefixo de 32 nós já admite uma solução
+de 13 sensores, e esse é o $R$ adotado. Os nós que a folga acrescenta são justamente os
+complementares: o 113, o 143 e o 184, nas posições 29, 31 e 32 do ranking.
 
 \subsection{Passo 2: contribuição ao grupo e pool coletivo}
 
@@ -444,17 +382,9 @@ somada sobre os pares,
   I_i = \sum_{(j,k)} \frac{\min(d_{i,jk},\,\tau)}{\sum_{i'} \min(d_{i',jk},\,\tau)} .
 \end{equation}
 Um nó que repete o trabalho de outros tem nota baixa; um nó que fecha um buraco tem nota alta.
-A nota não tem parâmetros e é calculada para todos os nós de uma vez, sem depender de uma
-escolha anterior (o que a diferencia de um guloso). Os nós 15 e 143, que não eram campeões
+Os nós 15 e 143, que não eram campeões
 de nenhum par difícil (o 143 estava em 31º lugar no ranking individual), sobem para o topo
 (Tabela~\ref{tab:insubst29}): eles seguram sozinhos uma fatia grande de vários pares.
-
-O pool coletivo é o prefixo desse ranking, com o tamanho pela mesma regra de folga, agora
-exigindo que o guloso restrito ao pool chegue a 13 sensores em \emph{todas} as 150
-ordenações aleatórias dos candidatos testadas; como o guloso desempata pela ordem dos
-candidatos, uma única execução poderia ter sorte. Com $R=1$ o prefixo tem 27 nós e o guloso precisa de 25 sensores; com $R=1{,}1$,
-28 nós e 14 sensores; com $R=1{,}25$, 29 nós e 13 sensores em 100\% das ordens.
-Saem do pool os nós 195, 193 e 189 (notas 8{,}35, 8{,}23 e 7{,}25).
 
 \begin{table}[htbp]
   \centering
@@ -487,8 +417,11 @@ Saem do pool os nós 195, 193 e 189 (notas 8{,}35, 8{,}23 e 7{,}25).
 
 \subsection{Passo 3: poda por regressão até 22 nós}
 
-Nenhuma lista fixa de ``melhores nós'' fica viável com apenas 22 nós, então o pool coletivo é
-podado. Primeiro separam-se os nós \textbf{obrigatórios}: aqueles sem os quais algum
+Os dois rankings anteriores dão a cada nó uma nota própria, sem medir o que ele acrescenta
+quando combinado com os demais. Para descer de 29 para 22 nós, é preciso saber quais nós são
+redundantes \emph{dado} o resto do pool, e uma regressão sobre configurações aleatórias mede
+isso diretamente: o seu termo quadrático captura a sobreposição entre cada par de nós. Por
+isso, partindo dos 29 nós do pool coletivo, a poda é feita por regressão. Primeiro separam-se os nós \textbf{obrigatórios}: aqueles sem os quais algum
 par não se separa nem com todo o resto do pool. Aqui há um só, o nó 113, que nunca é cortado e
 fica fora da regressão. Para os 28 nós livres, sorteamos 30\,000 configurações aleatórias
 (com 6 a 20 sensores), calculamos a violação verdadeira $V$ de cada uma e ajustamos, por
@@ -543,10 +476,12 @@ O pool final é
   \{15, 50, 113, 127, 129, 131, 143, 184, 209, 211, 213,\\
   215, 217, 219, 225, 231, 249, 253, 255, 257, 259, 263\}
 \end{gather*}
-(Figura~\ref{fig:pool}). O problema continua viável dentro dele, e o guloso restrito a esses
-22 nós acha 13 sensores em todas as 150 ordenações, o mesmo número da rede inteira. A
-regressão não garante isso por construção: se dois nós redundantes fossem necessários
-\emph{juntos} para algum par, a nota poderia apontá-los como descartáveis. Por isso a
+(Figura~\ref{fig:pool}). Com sensores nos 22 nós, todos os 325 pares continuam separados
+($V=0$), então o problema tem solução dentro do pool. Além disso, o guloso restrito a esses
+22 nós encontra 13 sensores, o mesmo tamanho da referência, em todas as 150 ordenações
+testadas dos nós (o resultado do guloso depende da ordem em que os empates são resolvidos).
+Isso indica, mas não garante, que a solução \emph{mínima} sobreviveu ao corte: se dois nós redundantes fossem necessários juntos para
+algum par, a nota poderia apontá-los como descartáveis. Por isso a
 Seção~\ref{sec:resultados} verifica com o solver exato se o pool preservou o ótimo.
 
 \begin{figure}[htbp]
@@ -561,14 +496,16 @@ Seção~\ref{sec:resultados} verifica com o solver exato se o pool preservou o �
 \label{sec:qubo}
 % ============================================================================
 
-Uma QUBO tem a forma $c + \sum_i a_i x_i + \sum_{i<j} b_{ij} x_i x_j$, com grau no máximo
-2. A violação $V(x)$ tem um $\max(0,\cdot)$ dentro da soma e não tem essa forma.
-Codificá-la exatamente exigiria variáveis de folga para cada par, da ordem de 3\,260 qubits
-adicionais para os 325 pares, muito além dos 22 disponíveis.
-
-Por isso aproximamos $V$ por uma regressão quadrática $\hat V$, com a mesma forma usada na
-poda da Seção~\ref{sec:pool}, agora sobre os 22 nós do pool. A regressão é ajustada em
-3\,000 configurações aleatórias, cada uma com 6 a 20 sensores, por mínimos quadrados com
+Uma QUBO é uma função quadrática de variáveis binárias. A violação $V(x)$ tem um
+$\max(0,\cdot)$ dentro da soma e não tem essa forma. Codificá-la exatamente exigiria
+variáveis de folga para cada par, da ordem de 3\,260 qubits adicionais para os 325 pares,
+muito além dos 22 disponíveis. Por isso aproximamos $V$, sobre os 22 nós do pool, pela
+regressão quadrática
+\begin{equation}
+  \hat V(x) = c + \sum_i a_i x_i + \sum_{i<j} b_{ij}\, x_i x_j ,
+  \label{eq:vhat}
+\end{equation}
+que já tem a forma de uma QUBO. A regressão é ajustada em 3\,000 configurações aleatórias, cada uma com 6 a 20 sensores, por mínimos quadrados com
 peso $(1-V/V_{\max})^4$. O peso dá mais importância às configurações quase viáveis, que é
 onde está o ótimo; como o número de sensores varia na amostra, os termos lineares e
 quadráticos ficam identificáveis separadamente. Ajustar sobre todas as $2^{22}$
