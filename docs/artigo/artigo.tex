@@ -17,285 +17,192 @@
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx,url}
 \usepackage{booktabs,array}
-\usepackage{multirow}
 \usepackage{xcolor}
-\usepackage{enumitem}
 \usepackage{placeins}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc}
-
-
-\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 
 \sloppy
 
 \title{Posicionamento mínimo de sensores de vazamento\\
 na rede-exemplo 3 do EPANET via QUBO e QAOA}
 
-% TODO: e-mails dos autores.
 \author{Gustavo Cunha Kneip\inst{1}, Antônio Araújo de Brum\inst{1},\\
   Susan Ortiz da Cunha Ferreira\inst{1}}
 
-\address{Universidade Federal de Pelotas (UFPel) -- Pelotas, RS -- Brasil
-  \email{\todo{e-mails}}}
+% Incluir os e-mails dos autores quando estiverem disponíveis.
+\address{Universidade Federal de Pelotas (UFPel) -- Pelotas, RS -- Brasil}
 
 \begin{document}
 
 \maketitle
 
 \begin{abstract}
-  Early leak detection in water distribution networks supports target 6.4 of the
-  Sustainable Development Goals. We formulate pressure-sensor placement on EPANET
-  Example Network 3 (92 candidate nodes) as a covering problem: find the smallest
-  node set that detects and distinguishes the 25 detectable leaks. We reduce the
-  candidates to 22 qubits without using any solution of the problem, approximate the
-  constraint violation with a regression-fitted QUBO and solve it with simulated QAOA,
-  leaving the number of sensors free. QAOA found 13-sensor configurations, the global
-  optimum confirmed by integer programming, but in only 2 of 20,000 shots; at 14 sensors
-  it sampled about four times more feasible solutions than uniform sampling with the same
-  budget.
+  We study the placement of pressure sensors in EPANET Example Network 3, a
+  92-junction network with 50 simulated leaks. The goal is to use as few sensors as
+  possible to detect and distinguish the 25 leaks that meet the detectability
+  criterion. We reduce the search to 22 candidates, approximate the coverage
+  deficit with quadratic regression, and use simulated QAOA with a variable sensor
+  count. Integer programming certifies a minimum of 13 sensors. QAOA sampled two
+  distinct optimal configurations in 20,000 shots and about four times as many
+  feasible 14-sensor shots as uniform sampling at the same budget.
 \end{abstract}
 
 \begin{resumo}
-  A detecção precoce de vazamentos em redes de abastecimento de água contribui para a
-  Meta 6.4 dos Objetivos de Desenvolvimento Sustentável. Formulamos a escolha de sensores
-  de pressão na rede-exemplo 3 do EPANET (92 nós candidatos) como um problema de cobertura: o
-  menor conjunto de nós que detecta e distingue os 25 vazamentos detectáveis. Reduzimos
-  os candidatos a 22 qubits sem usar nenhuma solução do problema, aproximamos a violação
-  das restrições por uma QUBO ajustada por regressão e a resolvemos com QAOA simulado,
-  com número livre de sensores. O QAOA encontrou configurações de 13 sensores, o ótimo
-  global confirmado por programação inteira, mas em apenas 2 de 20\,000 medições; com 14
-  sensores, mediu cerca de quatro vezes mais soluções viáveis que um sorteio uniforme de
-  mesmo tamanho.
+  Estudamos a instalação de sensores de pressão na rede-exemplo 3 do EPANET, com
+  92 junções e 50 vazamentos simulados. O objetivo é detectar e distinguir os 25
+  vazamentos que passam pelo critério de detectabilidade, usando o menor número de
+  sensores possível. Reduzimos a busca a 22 candidatos, aproximamos a violação das
+  restrições de cobertura por regressão quadrática e aplicamos o QAOA simulado com
+  número livre de sensores. A programação inteira certifica o mínimo de 13 sensores.
+  Em 20\,000 medições, o QAOA encontrou duas configurações ótimas distintas e gerou
+  cerca de quatro vezes mais medições viáveis com 14 sensores que o sorteio
+  uniforme de mesmo orçamento.
 \end{resumo}
 
-% ============================================================================
 \section{Introdução}
-% ============================================================================
 
-A Meta 6.4 do ODS 6 (\emph{Água Potável e Saneamento}) busca aumentar substancialmente
-o uso eficiente da água e assegurar a captação e o abastecimento sustentáveis de água
-doce frente à escassez hídrica \cite{un_sdg}. Vazamentos não detectados em redes de
-distribuição são um dos principais obstáculos a essa meta: a água perdida já foi captada,
-tratada e bombeada. No Brasil, o índice de perdas na distribuição, acompanhado pelo Sistema
-Nacional de Informações sobre Saneamento \cite{snis2023}, foi de 40,1\% em 2020, e cerca de
-60\% desse volume corresponde a perdas físicas, isto é, vazamentos
-\cite{tratabrasil2022}.
+A Meta 6.4 do ODS 6 prevê o uso mais eficiente da água \cite{un_sdg}. Vazamentos na
+distribuição comprometem essa meta, pois desperdiçam água já captada, tratada e bombeada.
+No Brasil, o índice de perdas na distribuição foi de 40,1\% em 2020, com cerca de 60\%
+desse volume atribuído a perdas físicas \cite{snis2023,tratabrasil2022}.
 
-Há várias tecnologias de detecção de vazamentos. Revisões recentes apontam sensores de
-vibração, acústicos e de vazão como os mais usados, com algoritmos de limiar ou de
-aprendizado de máquina \cite{chan2018,islam2022}. Este trabalho usa sensores de pressão
-instalados em nós da rede, que registram a queda de pressão causada por um vazamento. Como
-instalar um sensor em todo nó é economicamente inviável, o problema real é
-\emph{onde} instalar um número mínimo de sensores de modo que suas leituras permitam
-(a) detectar que algum vazamento está ocorrendo e (b) distinguir \emph{qual} vazamento
-está ocorrendo, dentre um conjunto de cenários possíveis. Esse é um problema clássico de
-posicionamento ótimo de sensores para diagnose de falhas (\emph{fault detection and
-isolation}, FDI) \cite{santos_ruiz2022}, e cresce combinatorialmente com o número de nós
-candidatos: com $n$ candidatos existem $2^n$ subconjuntos possíveis, o que torna a busca
-exaustiva inviável para redes de porte realista.
+Sensores de pressão registram alterações provocadas por vazamentos. A posição dos sensores
+determina quais alterações ficam visíveis e quais vazamentos podem ser diferenciados a
+partir das leituras. Escolher o menor conjunto de sensores capaz de cumprir essas duas
+tarefas é um problema de diagnóstico de falhas \cite{santos_ruiz2022}. Com $n$ posições
+possíveis, há $2^n$ subconjuntos, o que limita a busca exaustiva.
 
-Este trabalho trata esse problema na rede-exemplo 3 distribuída com o simulador hidráulico
-EPANET \cite{rossman2009} (92 junções, 360 dias de simulação horária, 50 episódios de
-vazamento). Formulamos o posicionamento como um
-problema de otimização binária e o resolvemos com o \emph{Quantum Approximate Optimization
-Algorithm} (QAOA), simulado em 22 qubits, a partir de uma formulação QUBO aproximada. Uma
-heurística gulosa clássica serve de linha de base, e um solver exato de programação inteira
-verifica, ao final, o quanto cada método se aproximou do ótimo. Nada no método depende da
-topologia específica dessa rede.
+Na rede-exemplo 3 do EPANET \cite{rossman2009}, extraímos dos dados de pressão a assinatura
+de cada vazamento e formulamos a escolha dos sensores como um problema de cobertura. A
+contribuição do trabalho é ligar essa formulação ao QAOA (\emph{Quantum Approximate
+Optimization Algorithm}) em uma simulação com 22 qubits. Para isso, reduzimos o conjunto de
+candidatos e aprendemos um custo quadrático que permite ao circuito explorar diferentes
+números de sensores. Avaliamos as configurações com o critério original de cobertura, um
+sorteio de mesmo orçamento e uma verificação independente por programação inteira.
 
-As contribuições são quatro. (i) Um procedimento para transformar séries de pressão
-simuladas em uma matriz de sensibilidade e em um problema de cobertura bem definido,
-incluindo a remoção do ciclo diário de pressão, que de outro modo faz o horário de pico
-de consumo parecer vazamento. (ii) Uma redução dos 92 candidatos a 22 qubits que não usa
-nenhuma solução do problema e que, verificada depois por programação inteira, preserva o
-ótimo. (iii) Uma formulação QUBO por regressão em que o número de sensores fica livre,
-controlado por um preço por sensor, validada fora da amostra de ajuste. (iv) Uma avaliação
-do QAOA em que cada configuração medida é julgada pela violação verdadeira das restrições e
-comparada com um sorteio aleatório do mesmo tamanho e com o ótimo exato.
-
-% ============================================================================
 \section{Trabalhos relacionados}
-% ============================================================================
 
-O posicionamento de sensores para localização de vazamentos já foi tratado com algoritmos
-genéticos \cite{casillas2013}, e redes neurais foram aplicadas ao próprio diagnóstico de
-vazamentos em dutos \cite{gomez2019,perez2021}. Em \cite{santos_ruiz2022}, sensores de pressão são posicionados com teoria da
-informação: sobre cenários de vazamento simulados no EPANET, os autores escolhem os nós que maximizam a relevância da
-informação e minimizam a redundância (informação mútua) entre as leituras. Em
-\cite{raei2018}, os autores montam uma lista de candidatos pela sensibilidade de cada
-nó a vazamentos simulados e escolhem os sensores com o algoritmo genético NSGA-II,
-minimizando o número de sensores e o tempo de detecção; o erro de medição entra como
-parâmetro, com uma fronteira de soluções para cada nível de erro. Buscamos o mesmo equilíbrio, sensores que diagnosticam os vazamentos
-com pouca redundância, mas na forma de uma cobertura: um sensor diagnostica um par de cenários de vazamento se a diferença de pressão
-observada entre eles for grande frente ao ruído de medição. O
-comportamento hidráulico nominal e sob vazamento da rede é obtido por simulação
-orientada a pressão \cite{todini2021}, como a implementada no EPANET. Nosso trabalho
-difere desses por formular o problema como otimização binária quadrática
-(QUBO/Ising) e explorar sua solução com um algoritmo quântico variacional (QAOA), em vez
-de heurísticas clássicas isoladas.
+A detecção de vazamentos também usa sensores acústicos, de vibração e de vazão
+\cite{chan2018,islam2022}. Técnicas de diagnóstico incluem redes neurais aplicadas a dutos
+\cite{gomez2019,perez2021}. Para decidir onde medir pressão, Casillas et al.\
+\cite{casillas2013} empregam algoritmos genéticos. Santos-Ruiz et al.\
+\cite{santos_ruiz2022} usam teoria da informação para selecionar leituras relevantes
+com pouca redundância, a partir de cenários simulados no EPANET. Raei et al.\
+\cite{raei2018} selecionam candidatos pela sensibilidade aos vazamentos e aplicam
+NSGA-II para minimizar o número de sensores e o tempo de detecção, considerando o erro
+de medição. Aqui, a resposta produzida pela simulação hidráulica
+\cite{todini2021} define quanto cada sensor contribui para distinguir pares de cenários.
+Uma aproximação quadrática permite testar o QAOA nesse problema de cobertura.
 
-% ============================================================================
 \section{Dados e pré-processamento}
 \label{sec:dados}
-% ============================================================================
-
-O método tem cinco etapas. Dos dados de pressão, construímos uma matriz de sensibilidade e
-definimos o problema de cobertura (Seções~\ref{sec:dados} e~\ref{sec:formulacao}). Uma
-heurística gulosa clássica resolve esse problema de forma aproximada
-(Seção~\ref{sec:guloso}). Os 88 candidatos são então reduzidos a um pool de 22 qubits
-(Seção~\ref{sec:pool}), a violação das restrições é aproximada por uma QUBO
-(Seção~\ref{sec:qubo}) e o QAOA é otimizado e medido (Seção~\ref{sec:qaoa}). A solução gulosa
-é a referência de todo esse passo a passo: o número de sensores que ela encontra é a meta
-usada para calibrar a construção do pool, que deve continuar admitindo uma solução desse
-tamanho, e é o valor com que comparamos o QAOA. Só esse número é usado; os nós escolhidos
-pelo guloso não entram em nenhuma etapa. Ao final, um solver exato verifica, à parte, o
-quanto cada método se aproximou do ótimo.
 
 \subsection{A rede e o conjunto de dados}
 
-A rede-exemplo 3 do EPANET tem 92 junções (nós candidatos a sensor), além de tanques,
-reservatórios e bombas. O dataset disponível tem 794\,972 linhas, equivalentes a
-$92 \times 8\,641$ pares (nó, hora) ao longo de 360 dias de simulação horária, com
-colunas de pressão, vazão perdida (\texttt{leak\_demand}), indicador de vazamento ativo
-e severidade (Pequeno/Médio/Grande). Há 50 episódios de vazamento, um por nó, com
-sobreposição temporal entre alguns deles (205 horas com dois vazamentos simultâneos e 9
-horas com três). A topologia (coordenadas, tubulações, bombas e controles) foi obtida do
-arquivo da rede distribuído com o EPANET (\texttt{Net3.inp}), cujas 92 junções coincidem
-exatamente com os 92 nós dos dados (Figura~\ref{fig:mapa}).
+Os 360 dias de simulação horária contêm 794\,972 registros nas 92 junções da rede
+(8\,641 instantes por nó). Há 50 episódios de vazamento, um por nó, com 205 horas
+de sobreposição entre dois episódios e nove horas entre três. O CSV fornece a pressão
+e o indicador de vazamento ativo por nó e hora. O arquivo \texttt{Net3.inp} fornece a
+topologia (Figura~\ref{fig:mapa}). Excluímos os nós 10, 60, 61 e 601 das 92 posições
+candidatas, pois o acionamento das bombas domina a pressão nesses pontos. Restam 88
+candidatos.
 
 \begin{figure}[htb]
   \centering
-  \includegraphics[width=0.75\linewidth]{02_mapa.png}
-  \caption{Topologia da rede-exemplo 3 do EPANET. Em laranja, os
-  50 nós com um episódio de vazamento; em vermelho, os quatro nós de bomba, que não recebem
-  sensor.}
+  \includegraphics[width=0.82\linewidth]{02_mapa.png}
+  \caption{Topologia da rede-exemplo 3 do EPANET. Em laranja, os nós com episódio
+  de vazamento entre os 88 candidatos. Em vermelho, os quatro nós excluídos junto
+  às bombas, dois dos quais também tiveram vazamento.}
   \label{fig:mapa}
 \end{figure}
 
-Quatro nós junto às bombas (10, 60, 61 e 601) são excluídos do conjunto de candidatos:
-sua pressão é dominada pelo acionamento das bombas (desvio padrão de até $\approx 13$~m),
-de modo que um sensor ali mediria a operação normal da bomba em vez de qualquer vazamento. Sobram 88 nós
-candidatos a sensor.
+\subsection{Referência de pressão e efeito dos vazamentos}
 
-\subsection{O ciclo diário de pressão}
-
-A pressão de operação normal de um nó não é um valor fixo. A rede exibe um ciclo diário de
-pressão com amplitude mediana de
-$\approx 5{,}7$~m, causado pelo padrão diário de consumo e pelo enchimento/esvaziamento
-dos tanques. Esse ciclo é maior que o próprio efeito de um vazamento (Grande
-$\approx 1{,}2$~m; Médio $\approx 0{,}4$~m; Pequeno $\approx 0{,}05$~m), de modo que
-comparar a pressão de um nó apenas com sua média anual confundiria horário de pico com
-vazamento.
-
-A referência de operação normal adotada é a mediana da pressão do mesmo nó, na
-\emph{mesma hora do dia}, nos sete dias anteriores e nos sete posteriores sem vazamento
-ativo. O efeito de um vazamento é medido no resíduo, a medida menos a referência
-(Figura~\ref{fig:ciclo}). Os dois primeiros dias de simulação, ainda em regime transiente,
-ficam fora da referência. Para medir o efeito dessa correção, marcamos como atípica toda
-leitura que se afasta mais de três desvios-padrão da média do próprio nó e contamos quantas
-delas caem em horas com algum vazamento ativo. Se as leituras atípicas não tivessem relação
-com os vazamentos, essa fração seria a das horas com vazamento, 18{,}6\%. Na pressão medida,
-ela é 19{,}7\%: praticamente o acaso, porque os valores extremos vêm do ciclo diário. No
-resíduo, ela sobe para 72{,}7\%.
+Em operação normal, o consumo e os níveis dos tanques produzem um ciclo diário de
+pressão. A amplitude mediana entre os nós é de 5{,}71~m, maior que o efeito típico
+até dos vazamentos grandes ($\approx 1{,}2$~m). Para revelar esse efeito, comparamos cada
+leitura com a mediana da pressão no mesmo nó e na mesma hora do dia, usando os sete
+dias anteriores e os sete posteriores. Entram na referência as horas sem vazamento
+após os dois primeiros dias de simulação. O resíduo, dado pela pressão medida menos
+a referência, evidencia a alteração associada ao vazamento (Figura~\ref{fig:ciclo}).
 
 \begin{figure}[htb]
   \centering
   \includegraphics[width=\linewidth]{03_ciclo_diario.png}
-  \caption{Variação diária da pressão no nó 166 nos primeiros nove dias. Acima, a pressão
-  medida e a referência (mediana da mesma hora em dias vizinhos sem vazamento); a faixa
-  vermelha marca o vazamento no próprio nó. Abaixo, o resíduo (medida menos referência): fora
-  dos vazamentos ele fica em zero, e o ciclo diário deixa de mascarar o evento.}
+  \caption{Variação diária da pressão no nó 166 nos primeiros nove dias.
+  Acima, a pressão medida e a referência, calculada pela mediana das leituras
+  da mesma hora em dias vizinhos. Abaixo, o resíduo evidencia a mudança de
+  pressão durante o vazamento no próprio nó, marcado pela faixa vermelha.}
   \label{fig:ciclo}
 \end{figure}
 
-\subsection{Matriz de sensibilidade e detectabilidade}
+A assinatura do vazamento $j$ reúne o efeito típico sobre cada nó $i$. Estimamos esse
+efeito, $\Delta P_{ij}$, pela mediana dos resíduos nas horas em que apenas $j$ está
+ativo. Cinco episódios (111, 119, 171, 193 e 257) têm menos de três horas isoladas.
+Para eles, usamos todas as horas do episódio, sujeitas à influência de outros
+vazamentos. Como as pressões simuladas vêm sem ruído de medição, adotamos um desvio-padrão
+uniforme de $\sigma=0{,}10$~m para o erro aleatório. A comparação de cada sensor
+com sua própria referência cancela um deslocamento constante de calibração. A sensibilidade
+$A_{ij}=\Delta P_{ij}/\sigma$ expressa o efeito em unidades desse ruído.
 
-O efeito do vazamento $j$ sobre o nó $i$, $\Delta P_{ij}$, é a mediana do resíduo de $i$
-nas horas em que \emph{somente} $j$ está vazando. Cinco episódios (nós 111, 119, 171, 193 e
-257) se sobrepõem quase inteiramente a outros vazamentos e têm menos de três horas em que
-vazam sozinhos; para eles, a mediana usa todas as horas do episódio. Como os dados simulados não têm ruído, adotamos um ruído de sensor de
-$\sigma = 0{,}1$~m. Para comparação, um transdutor industrial de baixo custo tem exatidão
-nominal de $\pm 1\%$ do fundo de escala \cite{xdb304}, cerca de $\pm 1$~m numa faixa de
-10~bar. Parte desse erro é sistemática (desvio de zero e de ganho) e se cancela no
-resíduo, que compara cada sensor com a sua própria referência; $\sigma = 0{,}1$~m supõe que
-o erro aleatório restante seja uma ordem de grandeza menor que a exatidão nominal. Com esse
-ruído, definimos a matriz de sensibilidade padronizada
+\subsection{Detectar e distinguir cenários}
+
+Consideramos detectável o vazamento que provoca uma alteração de pelo menos $3\sigma$
+(0{,}30~m) em algum dos 88 candidatos. Vinte e cinco episódios passam por esse filtro.
+A escolha de posições busca distinguir as assinaturas desses vazamentos entre si e
+em relação ao cenário sem vazamento, cuja assinatura é zero. Cada sensor contribui
+com o quadrado da diferença observada. Assim, diferenças pequenas podem somar
+evidência suficiente quando observadas em vários nós. Para um conjunto $S$ de
+sensores, a distância quadrática é
 \begin{equation}
-  A_{ij} = \frac{\Delta P_{ij}}{\sigma},
-\end{equation}
-representando quantos desvios-padrão de ruído o vazamento $j$ provoca no nó $i$.
-
-Um sensor no nó $i$ \textbf{detecta} o vazamento $j$ se $|A_{ij}| \ge 3$ (desvio de
-$3\sigma$). Com esse limiar, apenas 25 dos 50 vazamentos são detectáveis. Os outros 25 não
-alteram a pressão de nenhum nó o suficiente para se distinguirem do ruído, qualquer que seja
-a posição dos sensores. Eles ficam fora da otimização e voltam à discussão como limitação
-da instrumentação.
-
-Dado um conjunto de sensores $S$, dois vazamentos $j,k$ são \textbf{distinguíveis} se
-\begin{equation}
-  D_{jk}(S) = \sum_{i \in S} (A_{ij} - A_{ik})^2 \;\ge\; \tau, \qquad \tau = 3^2 = 9.
+  D_{jk}(S)=\sum_{i\in S} d_{i,jk},\qquad
+  d_{i,jk}=(A_{ij}-A_{ik})^2,\qquad
+  D_{jk}(S)\ge \tau=9,
   \label{eq:djk}
 \end{equation}
-Acrescentamos um cenário fictício ``nulo'' (sem vazamento, impressão digital zero): como
-distinguir $j$ do nulo é exatamente \emph{detectar} $j$, uma única condição
-(Equação~\ref{eq:djk}) cobre tanto detecção quanto distinção. Com 25 vazamentos
-detectáveis mais o nulo, há $\binom{26}{2} = 325$ pares a distinguir.
+em que a última condição define um par distinguível. Ela equivale a exigir que a
+distância euclidiana entre as assinaturas padronizadas seja pelo menos 3. São 325
+pares, dos quais 25 envolvem o caso sem vazamento e representam detecção.
 
-% ============================================================================
 \section{Formulação do problema}
 \label{sec:formulacao}
-% ============================================================================
 
-Definimos $x_i \in \{0,1\}$ como a variável indicando se o nó $i$ recebe um sensor. O
-objetivo é o menor conjunto de sensores que distingue todos os 325 pares de cenários:
-\begin{equation}
-  \min_{x} \sum_i x_i
-  \quad \text{sujeito a} \quad
-  D_{jk}(x) = \sum_i d_{i,jk}\, x_i \;\ge\; \tau \quad \forall\, (j,k),
-  \label{eq:objetivo}
-\end{equation}
-com $d_{i,jk} = (A_{ij}-A_{ik})^2$. Esse é um problema de \emph{cobertura de testes}, da
-família NP-difícil. Definimos a \textbf{violação}
-$V(x) = \sum_{(j,k)} \max(0,\, \tau - D_{jk}(x))$, que vale zero exatamente quando toda
-configuração é viável (todos os pares distinguidos).
+Queremos minimizar o número de sensores de modo que a distância de cada par
+atinja o limiar da Equação~\ref{eq:djk}. A variável binária $x_i$ indica se
+o nó $i$ recebe um sensor. Para 95\% dos pares existe um candidato que os
+distingue sozinho. Os demais exigem combinar sensores em posições diferentes.
+Para cada par, sua distância é linear em $x$,
+$D_{jk}(x)=\sum_i d_{i,jk}x_i$. Medimos a qualidade de uma configuração pela sua
+\textbf{violação} $V(x)$, a soma dos déficits de separação:
+$\sum_{(j,k)}\max(0,\tau-D_{jk}(x))$. Uma configuração é viável exatamente quando
+$V(x)=0$.
 
 \subsection{Linha de base clássica}
 \label{sec:guloso}
 
-Em redes reais, com centenas ou milhares de nós candidatos, esse problema dificilmente é
-resolvido de forma ótima por métodos clássicos: o custo da busca exata cresce
-exponencialmente, e na prática usam-se heurísticas, sem garantia de otimalidade. Aqui, uma
-heurística gulosa (acrescenta a cada passo o nó que mais reduz $V$, até $V=0$, com
-garantia de aproximação logarítmica por submodularidade \cite{wolsey1982}) seguida de
-busca local de refinamento encontra uma solução com 13 sensores: nós
-$\{15, 111, 121, 127, 129, 131, 184, 195, 209, 215, 217, 243, 253\}$. Essa solução dá
-o norte para a formulação quântica: o seu tamanho, 13 sensores, é a referência usada na
-construção do pool de qubits (Seção~\ref{sec:pool}) e na avaliação do QAOA, mas os seus nós
-não entram no problema quântico. Como a instância é pequena, um solver exato pode ser usado ao final
-(Seção~\ref{sec:resultados}) e confirma que 13 é o mínimo.
+A heurística gulosa acrescenta a posição que mais reduz a violação até separar todos
+os pares \cite{wolsey1982}. Em seguida, a busca local tenta remover um sensor ou
+trocar dois por um, preservando a cobertura. A referência resultante tem 13 sensores.
+Usamos essa contagem para calibrar a redução de candidatos. As posições escolhidas
+pelo guloso ficam fora da construção do problema quântico.
 
-% ============================================================================
 \section{Redução do espaço de busca: o pool de 22 qubits}
 \label{sec:pool}
 % ============================================================================
 
-Cada candidato a sensor corresponde a um qubit. A simulação por vetor de estado guarda
-$2^n$ amplitudes complexas; adotamos $n = 22$ (67~MB de amplitudes), o que cabe, com as
-cópias do simulador e o cálculo da energia, em uma máquina de 12~GB de RAM. Os 88
-candidatos precisam, portanto, ser reduzidos a um \emph{pool} de 22 antes de montar o
-circuito. Essa redução não pode usar nenhuma solução do problema: um pool montado a partir
-da resposta faria o QAOA apenas redescobri-la. Por isso nenhum dos três passos abaixo monta
-uma solução, e nenhum usa a solução exata da Seção~\ref{sec:resultados}. A
-Figura~\ref{fig:fluxo_pool} resume o caminho de 88 para 22 nós.
+Cada posição candidata corresponde a um qubit. O custo de simular o vetor de estado
+cresce exponencialmente, de modo que limitamos a busca a 22 qubits no ambiente de
+12~GB de RAM. Em precisão dupla, só as amplitudes dos 22 qubits ocupam cerca de 67~MB. A
+simulação também mantém as estruturas para avaliar a energia de cada configuração.
+A Figura~\ref{fig:fluxo_pool} resume as três etapas de redução.
+Nas duas primeiras, testamos uma sequência inicial do ranking para cada margem $R$.
+Procuramos a menor sequência que, com todos os seus sensores, separa cada par com
+distância de pelo menos $R\tau$. Essa margem ajuda a conservar candidatos complementares para a
+seleção final. A escolha de $R$ usa a contagem da referência clássica
+(Seção~\ref{sec:guloso}).
 
-Uma alternativa seria dividir a rede em setores, agrupando os nós pela similaridade de
-cosseno de suas respostas aos vazamentos, e resolver cada setor em separado. Com três
-setores, o melhor resultado sobe de 13 para 16 sensores: vazamentos grandes alteram a
-pressão em dezenas de nós, inclusive fora do próprio setor, e alguns setores sequer são
-viáveis isoladamente. Por isso a redução abaixo trata a rede como um único problema.
-
-\begin{figure}[htbp]
+\begin{figure}[!t]
   \centering
   \begin{tikzpicture}[
       font=\small,
@@ -316,8 +223,8 @@ viáveis isoladamente. Por isso a redução abaixo trata a rede como um único p
       $R\cdot\tau$; $R=1{,}5$.};
     \node[etapa, below=of p1] (p2) {\textbf{Passo 2: contribuição ao grupo}
       (Tab.~\ref{tab:insubst29})\\
-      Reordena os 32 nós pela \emph{insubstituibilidade}: a fatia de cada par que só aquele
-      nó segura.};
+      Reordena os 32 nós pela \emph{insubstituibilidade}: a fração da contribuição
+      de cada par atribuída ao nó, somada sobre os pares.};
     \node[etapa, below=of p2] (p3) {\textbf{Passo 3: poda por regressão}
       (Tab.~\ref{tab:poda22})\\
       O nó 113 é obrigatório (sem ele um par não se separa) e fica fora da regressão.
@@ -334,57 +241,38 @@ viáveis isoladamente. Por isso a redução abaixo trata a rede como um único p
     \node[conta, left=6mm of p2] {29};
     \node[conta, left=6mm of p3] {22};
   \end{tikzpicture}
-  \caption{Fluxo de construção do pool de qubits. Os círculos dão o número de nós que sai de
-  cada etapa. A folga $R$ de cada passo é o menor valor da grade
-  $\{1;\,1{,}1;\,1{,}25;\,1{,}5;\,2;\,2{,}5;\,3\}$ cujo pool ainda contém uma solução do mesmo
-  tamanho que a do guloso clássico; a regra usa só esse \emph{tamanho} (13), nunca os nós da
-  solução.}
+  \caption{Redução de 88 para 22 candidatos. Nos dois rankings, testamos a margem
+  $R$ na grade $\{1;\,1{,}1;\,1{,}25;\,1{,}5;\,2;\,2{,}5;\,3\}$ para preservar a contagem
+  da referência clássica.}
   \label{fig:fluxo_pool}
 \end{figure}
 
-\subsection{Passo 1: ranking individual e pool estático}
+\subsection{Ranking individual e pool estático}
 
-Cada nó $i$ recebe duas notas, calculadas uma única vez sobre os 88 candidatos:
-\begin{enumerate}[label=(\alph*)]
-  \item \textbf{contribuição somada}, $\sum_{(j,k)} d_{i,jk}$: quanto o nó separa, somado
-  sobre os 325 pares;
-  \item \textbf{campeão}: em quantos dos 82 pares difíceis o nó está entre os 3 melhores
-  separadores. Os pares difíceis são o quarto dos 325 pares com menor distância $D_{jk}$
-  mesmo com sensores em todos os 88 candidatos: vazamentos cujas impressões digitais se
-  parecem muito e que poucos nós conseguem separar.
-\end{enumerate}
-As duas notas são normalizadas para $[0,1]$ e somadas, e o ranking individual ordena os nós
-por essa soma. Elas se complementam: a nota (a) favorece o nó 15 e os nós junto ao Tanque~2
-(239--255), que respondem fortemente aos vazamentos grandes, mas vários deles (15, 239, 241)
-não estão entre os melhores separadores de nenhum par difícil; a nota (b) traz nós como 127,
-129 e 193, de contribuição total pequena, mas decisivos justamente nesses pares.
+Para cada candidato, somamos sua contribuição à separação dos 325 pares e
+contamos quantas vezes ele figura entre os três melhores separadores dos 82 pares
+mais difíceis. Esses pares estão no quartil inferior de distância quando os 88
+candidatos são usados juntos. Normalizamos cada nota para $[0,1]$ e ordenamos os
+nós pela soma. A primeira nota favorece nós sensíveis a muitos vazamentos. A
+segunda recupera nós como 127 e 129, que contribuem especialmente para pares
+difíceis.
 
-Escolher cegamente os primeiros nós do ranking não basta. A nota mede o mérito de cada nó
-isolado, e os melhores individuais tendem a repetir o mesmo trabalho: muitos respondem aos
-mesmos vazamentos grandes. Alguns pares difíceis, por outro lado, dependem de nós medianos
-quando vistos sozinhos, mas que completam o grupo. É como montar um time só com os
-melhores atacantes e ficar sem goleiro. Por isso o pool estático não para no menor prefixo
-do ranking que já separa todos os pares: ele é o menor prefixo que separa cada par com folga
-$R\cdot\tau$.
+Com $R=1$, o menor prefixo que cobre todos os pares tem 25 nós, e o guloso com busca
+local usa 14 sensores dentro dele. Na ordem padrão das linhas, a primeira margem
+da grade que permite recuperar a contagem de referência é $R=1{,}5$. Ela inclui 32
+nós e alcança candidatos mal colocados no ranking individual, como 113 e 184.
 
-A folga é calibrada pela referência gulosa. Sem folga ($R=1$ ou $1{,}1$) bastam 25 nós, mas
-o melhor que o guloso acha dentro deles são 14 sensores, um a mais que na rede inteira; com
-$R=1{,}25$, são 30 nós e ainda 14. Com $R=1{,}5$, o prefixo de 32 nós já admite uma solução
-de 13 sensores, e esse é o $R$ adotado. Os nós que a folga acrescenta são justamente os
-complementares: o 113, o 143 e o 184, nas posições 29, 31 e 32 do ranking.
+\subsection{Contribuição ao grupo e pool coletivo}
 
-\subsection{Passo 2: contribuição ao grupo e pool coletivo}
-
-Dentro do pool estático, cada nó recebe a nota de \textbf{insubstituibilidade}: para cada
-par, a fatia da separação (até $\tau$) que aquele nó segura dentre todos os 32 nós,
-somada sobre os pares,
-\begin{equation}
-  I_i = \sum_{(j,k)} \frac{\min(d_{i,jk},\,\tau)}{\sum_{i'} \min(d_{i',jk},\,\tau)} .
-\end{equation}
-Um nó que repete o trabalho de outros tem nota baixa; um nó que fecha um buraco tem nota alta.
-Os nós 15 e 143, que não eram campeões
-de nenhum par difícil (o 143 estava em 31º lugar no ranking individual), sobem para o topo
-(Tabela~\ref{tab:insubst29}): eles seguram sozinhos uma fatia grande de vários pares.
+No grupo de 32 candidatos, medimos a \textbf{insubstituibilidade} de cada nó. Para
+cada par, limitamos a contribuição individual a $\tau$ e calculamos qual fração
+da contribuição do grupo cabe ao nó. Sua nota $I_i$ é a soma dessas frações.
+Assim, um nó ganha destaque quando poucos outros ajudam a separar os mesmos pares.
+O nó 143, por exemplo, sobe da 31ª para a segunda posição
+(Tabela~\ref{tab:insubst29}). Usamos a primeira margem para a qual o guloso com busca
+local recupera a contagem de referência nas 150 ordens testadas. A ordem decide os
+empates do guloso. Para $R=1{,}25$, o prefixo tem 29 nós e todas as ordens dão 13
+sensores.
 
 \begin{table}[htbp]
   \centering
@@ -415,34 +303,24 @@ de nenhum par difícil (o 143 estava em 31º lugar no ranking individual), sobem
   \end{tabular}
 \end{table}
 
-\subsection{Passo 3: poda por regressão até 22 nós}
+\subsection{Poda por regressão até 22 nós}
 
-Os dois rankings anteriores dão a cada nó uma nota própria, sem medir o que ele acrescenta
-quando combinado com os demais. Para descer de 29 para 22 nós, é preciso saber quais nós são
-redundantes \emph{dado} o resto do pool, e uma regressão sobre configurações aleatórias mede
-isso diretamente: o seu termo quadrático captura a sobreposição entre cada par de nós. Por
-isso, partindo dos 29 nós do pool coletivo, a poda é feita por regressão. Primeiro separam-se os nós \textbf{obrigatórios}: aqueles sem os quais algum
-par não se separa nem com todo o resto do pool. Aqui há um só, o nó 113, que nunca é cortado e
-fica fora da regressão. Para os 28 nós livres, sorteamos 30\,000 configurações aleatórias
-(com 6 a 20 sensores), calculamos a violação verdadeira $V$ de cada uma e ajustamos, por
-mínimos quadrados com peso $(1-V/V_{\max})^4$, a aproximação quadrática
-\begin{equation}
-  \hat V(x) = c + \sum_i a_i x_i + \sum_{i<j} b_{ij}\, x_i x_j .
-\end{equation}
-O coeficiente $a_i$ diz quanto a violação cai quando o nó $i$ recebe sensor; $b_{ij}>0$ diz
-que $i$ e $j$ juntos ajudam menos que a soma dos dois separados, porque fazem o mesmo
-trabalho. A nota de cada nó é o seu efeito numa configuração típica, em que cada outro nó
-está ligado com probabilidade $p$ (a fração média de sensores ligados na amostra):
-\begin{equation}
-  g_i = a_i + p \sum_{j} b_{ij} .
-\end{equation}
-Um $g_i$ muito negativo indica um nó útil e insubstituível; $g_i$ perto de zero indica um nó
-útil, mas cujo trabalho os outros já fazem. Cortam-se os $29-22 = 7$ nós livres de maior
-$g$; o tamanho do corte vem só do limite de qubits. Os sete cortados são todos do agrupamento
-junto ao Tanque~2 (Figura~\ref{fig:pool}), que a nota (a) havia posto no topo: eles respondem
-aos mesmos vazamentos e são redundantes entre si.
+O nó 113 é obrigatório no grupo de 29 candidatos: sem ele, pelo menos um par fica
+abaixo do limiar mesmo com todos os demais ligados. Preservamos esse nó e ajustamos
+uma regressão quadrática da violação usando 30\,000 configurações de 6 a 20 sensores,
+sorteadas entre os 28 nós livres. O peso dá mais importância aos exemplos próximos
+da viabilidade. O ajuste usa mínimos quadrados ponderados, com peso
+$\max(1-V/V_{\max},10^{-3})^4$. A regressão inclui o efeito de cada posição e a
+interação entre duas posições. Se uma interação é positiva, o uso conjunto reduz
+menos a violação prevista do que indicaria a soma dos efeitos isolados.
 
-\begin{table}[htbp]
+A nota $g_i$ da Tabela~\ref{tab:poda22} estima quanto a violação muda ao
+ligar o sensor $i$. Para isso, somamos o coeficiente individual de $i$ e seus
+coeficientes de interação, estes ponderados pela fração média de sensores ligados
+na amostra. Cortamos os sete nós de maior nota, todos próximos ao Tanque~2, onde
+as respostas se sobrepõem (Figura~\ref{fig:pool}).
+
+\begin{table}[!t]
   \centering
   \small
   \caption{Nota $g_i$ dos nós do pool coletivo (mais negativa $=$ mais útil). Acima, os 21
@@ -471,103 +349,89 @@ aos mesmos vazamentos e são redundantes entre si.
   \end{tabular}
 \end{table}
 
-O pool final é
-\begin{gather*}
-  \{15, 50, 113, 127, 129, 131, 143, 184, 209, 211, 213,\\
-  215, 217, 219, 225, 231, 249, 253, 255, 257, 259, 263\}
-\end{gather*}
-(Figura~\ref{fig:pool}). Com sensores nos 22 nós, todos os 325 pares continuam separados
-($V=0$), então o problema tem solução dentro do pool. Além disso, o guloso restrito a esses
-22 nós encontra 13 sensores, o mesmo tamanho da referência, em todas as 150 ordenações
-testadas dos nós (o resultado do guloso depende da ordem em que os empates são resolvidos).
-Isso indica, mas não garante, que a solução \emph{mínima} sobreviveu ao corte: se dois nós redundantes fossem necessários juntos para
-algum par, a nota poderia apontá-los como descartáveis. Por isso a
-Seção~\ref{sec:resultados} verifica com o solver exato se o pool preservou o ótimo.
+Os 22 nós restantes separam os 325 pares quando usados juntos. O guloso voltou a
+encontrar 13 sensores em todas as 150 ordens. O nó 113 entra no QAOA como um qubit
+livre. A exigência de cobertura é que o torna presente em toda configuração
+viável do pool.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.75\linewidth]{06_pool.png}
+  \includegraphics[width=0.82\linewidth]{06_pool.png}
   \caption{Pool final de 22 qubits (laranja) e os 7 nós cortados pela regressão (roxo).}
   \label{fig:pool}
 \end{figure}
 
 % ============================================================================
+\FloatBarrier
 \section{Formulação QUBO}
 \label{sec:qubo}
 % ============================================================================
 
-Uma QUBO é uma função quadrática de variáveis binárias. A violação $V(x)$ tem um
-$\max(0,\cdot)$ dentro da soma e não tem essa forma. Codificá-la exatamente exigiria
-variáveis de folga para cada par, da ordem de 3\,260 qubits adicionais para os 325 pares,
-muito além dos 22 disponíveis. Por isso aproximamos $V$, sobre os 22 nós do pool, pela
-regressão quadrática
-\begin{equation}
-  \hat V(x) = c + \sum_i a_i x_i + \sum_{i<j} b_{ij}\, x_i x_j ,
-  \label{eq:vhat}
-\end{equation}
-que já tem a forma de uma QUBO. A regressão é ajustada em 3\,000 configurações aleatórias, cada uma com 6 a 20 sensores, por mínimos quadrados com
-peso $(1-V/V_{\max})^4$. O peso dá mais importância às configurações quase viáveis, que é
-onde está o ótimo; como o número de sensores varia na amostra, os termos lineares e
-quadráticos ficam identificáveis separadamente. Ajustar sobre todas as $2^{22}$
-configurações equivaleria a resolver o problema por enumeração antes de rodar o QAOA, e
-por isso a amostra é pequena e aleatória. Uma calibração linear $V \approx \alpha\hat V +
-\beta$ ($\alpha = 1{,}19$) põe $\hat V$ na escala da violação. Aproximações analíticas da
-cobertura, sem amostragem, tratam os 325 pares por igual e ficam dominadas pelos muitos
-pares fáceis, enquanto, perto do ótimo, a violação depende de poucos pares difíceis.
+Uma QUBO é um problema de otimização quadrática sem restrições, com variáveis
+binárias. O truncamento dos déficits em zero deixa a violação $V$ fora dessa
+forma. A codificação estudada com folgas discretizadas por par acrescentaria
+milhares de qubits. Usamos a mesma forma de regressão aplicada na poda, agora
+ajustada em 3\,000 configurações do pool final. Sorteamos o número de sensores
+uniformemente de 6 a 20 e, para cada tamanho, sorteamos as posições sem reposição.
+O peso do ajuste privilegia configurações de baixa violação. O modelo tem 22
+termos individuais e 231 interações. Reajustamos a escala da previsão por uma
+reta na amostra de treino, com inclinação 1{,}194 e intercepto $-2{,}69$,
+obtendo $\widehat V_{\mathrm{cal}}$.
 
-A qualidade de $\hat V$ é medida em outras 3\,000 configurações, que não entram no ajuste.
-A correlação de Spearman com a violação verdadeira é 0{,}92: $\hat V$ ordena bem as
-configurações em geral. Já entre as 5\% melhores segundo $\hat V$, só 11\% estão entre as
-5\% melhores de verdade, pouco mais que os 5\% do acaso. A aproximação separa as
-configurações boas das ruins, mas distingue mal as quase ótimas entre si, e essa
-limitação volta na discussão dos resultados.
+Na amostra de teste de 3\,000 configurações, a correlação de Spearman entre
+previsão e violação foi 0{,}92. Havia 578 configurações empatadas em $V=0$,
+de modo que eleger as 150 melhores por $V$ depende do desempate. Entre as 150
+menores previsões da regressão, 67 eram viáveis (45\%), frente a 19\% na amostra
+inteira. A regressão concentra configurações viáveis, mas a avaliação pela
+violação verdadeira continua necessária.
 
-O número mínimo de sensores é justamente o que se quer descobrir, então ele não é
-fixado. O QAOA minimiza
+Cada sensor custa uma unidade. A penalidade por cobertura insuficiente é
+controlada por $P$, o custo de um déficit de tamanho $\tau$. O custo total é
 \begin{equation}
-  H_P(x) = \sum_i x_i + P \cdot \frac{\hat V(x)}{\tau},
+  H_P(x) = \underbrace{\sum_i x_i}_{\text{número de sensores}}
+         + \underbrace{P\,\widehat V_{\mathrm{cal}}(x)/\tau}_{\text{penalidade estimada}}.
   \label{eq:hp}
 \end{equation}
-em que cada sensor custa 1 e $P$ é o preço, em unidades de sensor, de deixar faltar uma
-distância $\tau$ na separação dos pares: acrescentar um sensor compensa quando ele reduz a
-violação em mais de $\tau/P$. O preço é um parâmetro do problema, não do circuito, e é
-varrido na Seção~\ref{sec:qaoa}. A substituição $x_i = (1-z_i)/2$, $z_i \in \{-1,+1\}$,
-leva $H_P$ ao modelo de Ising $H_C = \sum_i h_i Z_i + \sum_{i<j} J_{ij} Z_i Z_j$, a menos de
-uma constante. Os coeficientes são divididos pelo maior $|h_i|$ ou $|J_{ij}|$, para que os
-ângulos do circuito tenham a mesma escala para qualquer $P$.
+Em termos do custo aproximado, um sensor adicional compensa se reduzir o déficit
+previsto em mais de $\tau/P$. Aumentar $P$ favorece a cobertura, mantendo livre o
+número de sensores. Para obter o Hamiltoniano de Ising, substituímos cada bit
+por $(1-z_i)/2$, em que $z_i$ é o autovalor de Pauli $Z$ correspondente. Os termos da QUBO se tornam
+termos de um qubit ($Z_i$) e de dois qubits ($Z_iZ_j$); descartamos o deslocamento
+constante e normalizamos os coeficientes pelo maior módulo.
 
-% ============================================================================
 \section{QAOA}
 \label{sec:qaoa}
 % ============================================================================
 
-O circuito parte de $|+\rangle^{\otimes 22}$, a superposição uniforme de todas as $2^{22}$
-configurações, com qualquer número de sensores, e aplica $p$ camadas alternadas de custo,
-$U_C(\gamma)=e^{-i\gamma H_C}$, e de mistura, $U_M(\beta)=e^{-i\beta\sum_i X_i}$. A mistura
-$R_X$ troca bits livremente e deixa o número de sensores variar. Uma alternativa seria fixar
-$k$ sensores com um estado de Dicke e uma mistura XY, que preservam a cardinalidade; isso
-exigiria rodar o QAOA para cada $k$ e saber de antemão em que faixa procurar, informação que
-o preço $P$ dispensa.
+O QAOA começa com todos os subconjuntos igualmente prováveis,
+preparados com uma porta Hadamard por qubit. Cada camada aplica duas operações.
+A primeira codifica o custo nas fases das configurações, com rotações $R_Z$
+para termos individuais e $R_{ZZ}$ para interações. A segunda usa rotações $R_X$
+para misturar configurações que diferem na presença de um sensor. A interferência
+redistribui as probabilidades, e um otimizador clássico ajusta os ângulos das
+rotações para reduzir o custo esperado. Há uma porta $R_{ZZ}$ por par de
+candidatos em cada camada. Com duas camadas, são 462 portas de dois qubits e
+profundidade lógica 69, incluindo a medição (Figura~\ref{fig:circuito}).
 
-Cada camada de custo vira 22 rotações $R_Z(2\gamma h_i)$ e 231 portas
-$R_{ZZ}(2\gamma J_{ij})$, uma para cada par de candidatos, porque a regressão quadrática liga
-todos os pares; a mistura vira 22 rotações $R_X(2\beta)$. Com $p=2$ o circuito tem 462
-portas de dois qubits e profundidade 69, contando a medida
-(Figura~\ref{fig:circuito}). Os ângulos de $p=1$ partem do melhor ponto de uma grade
-$8\times 8$ de $(\gamma,\beta)$ e são refinados pelo COBYLA, minimizando $\langle H_C
-\rangle$; os de $p=2$ partem da interpolação INTERP dos ângulos de $p=1$
-\cite{zhou2020}. Na simulação, $\langle H_C\rangle$ é calculado exatamente a partir do
-vetor de estado. Com os ângulos otimizados, o circuito é medido 2\,000 vezes, e cada medição
-é uma configuração de 22 bits: o bit $i$ diz se o nó correspondente recebe sensor.
+Usamos o Qiskit Aer para calcular o custo esperado diretamente do vetor de estado.
+Com uma camada, partimos do melhor ponto de uma grade $8\times 8$ de
+ângulos entre $\pi/8$ e $\pi$.
+Com duas, inicializamos os ângulos por interpolação da solução de uma camada
+\cite{zhou2020}. Em ambos os casos, o COBYLA refina os ângulos com orçamento de
+80 avaliações por camada. Testamos uma e duas camadas para cada valor de
+$P\in\{1,2,4,8,16\}$, gerando 2\,000 amostras por execução da distribuição simulada.
+Selecionamos a configuração de menor tamanho com $V\le 10^{-9}$, favorecendo a
+mais frequente em caso de empate. Aplicamos o mesmo critério de viabilidade a
+20\,000 sorteios uniformes com reposição. A semente-base é 42.
 
 \begin{figure}[htb]
   \centering
-  \begin{minipage}[c]{0.36\linewidth}
+  \begin{minipage}[c]{0.38\linewidth}
     \centering
     \includegraphics[width=\linewidth]{10_circuito_qaoa.png}\\
     \small (a)
   \end{minipage}\hfill
-  \begin{minipage}[c]{0.6\linewidth}
+  \begin{minipage}[c]{0.59\linewidth}
     \centering
     \includegraphics[width=\linewidth]{11_circuito_camada.png}\\
     \small (b)
@@ -581,80 +445,26 @@ vetor de estado. Com os ângulos otimizados, o circuito é medido 2\,000 vezes, 
   \label{fig:circuito}
 \end{figure}
 
-O QAOA otimiza $\hat V$, mas a resposta é julgada pela violação verdadeira $V$: cada
-configuração medida é avaliada com a Equação~\ref{eq:objetivo}, e só as de $V=0$ contam como
-viáveis. Assim o erro da aproximação não contamina a resposta. Não há como escolher $P$ sem
-conhecer a solução, então varremos $P \in \{1, 2, 4, 8, 16\}$, com $p = 1$ e $p = 2$ em cada
-preço, num total de 10 execuções e 20\,000 medições. A referência é um sorteio uniforme de
-configurações do pool, que equivale a $p=0$.
-
-\begin{table}[htb]
-  \centering
-  \caption{Medições do QAOA por preço $P$ e número de camadas $p$, 2\,000 por execução,
-  julgadas pela violação verdadeira $V$. A última linha é um sorteio uniforme de 2\,000
-  configurações do pool.}
-  \label{tab:qaoa}
-  \begin{tabular}{@{}ccccc@{}}
-    \toprule
-    $P$ & $p$ & $k$ mediano & viáveis ($V=0$) & menor $k$ viável \\
-    \midrule
-    1 & 1 & 10 & 3 & 14 \\
-    1 & 2 & 9 & 2 & 14 \\
-    2 & 1 & 12 & 58 & 14 \\
-    2 & 2 & 13 & 107 & \textbf{13} \\
-    4 & 1 & 13 & 110 & 14 \\
-    4 & 2 & 14 & 336 & 14 \\
-    8 & 1 & 13 & 163 & 14 \\
-    8 & 2 & 15 & 507 & 14 \\
-    16 & 1 & 16 & \textbf{663} & 14 \\
-    16 & 2 & 15 & 455 & 14 \\
-    \midrule
-    \multicolumn{2}{@{}c}{sorteio uniforme} & 11 & 33 & 13 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-A Tabela~\ref{tab:qaoa} mostra o efeito do preço. Com $P=1$, sensores são caros: o QAOA
-concentra as medições em 9 ou 10 sensores, abaixo do mínimo viável, e mede menos
-configurações viáveis que o sorteio. À medida que $P$ cresce, a viabilidade passa a pesar
-mais que o número de sensores: o $k$ mediano sobe para 15 ou 16 e as configurações viáveis
-chegam a 663 em 2\,000, 20 vezes o sorteio. A segunda camada multiplica as viáveis em
-$P = 2$, 4 e 8, mas não em $P=1$ nem em $P=16$. Configurações viáveis de 13 sensores só
-apareceram em $P=2$, $p=2$, uma das execuções com $k$ mediano igual ao mínimo.
-
-\begin{figure}[htb]
-  \centering
-  \includegraphics[width=0.85\linewidth]{07_qaoa_medicoes.png}
-  \caption{Configurações medidas pelo QAOA com $p=2$, por número de sensores e violação
-  verdadeira, para cada preço $P$, e o sorteio uniforme (cinza). Os pontos em $V=0$ são as
-  configurações viáveis; a linha tracejada marca o mínimo de 13 sensores.}
-  \label{fig:qaoa_medicoes}
-\end{figure}
-
-% ============================================================================
+\FloatBarrier
 \section{Resultados}
 \label{sec:resultados}
 % ============================================================================
 
-\subsection{Número mínimo de sensores: clássico e quântico}
+\subsection{Número mínimo de sensores}
 
-O problema da Equação~\ref{eq:objetivo} tem objetivo e restrições lineares, então é também
-um programa linear inteiro: minimizar $\sum_i x_i$ sujeito a
-$\sum_i d_{i,jk}\,x_i \ge \tau$ para cada um dos 325 pares, com $x_i\in\{0,1\}$. Um solver
-exato de programação inteira (HiGHS, via \texttt{scipy.optimize.milp}) o resolve em cerca de
-um segundo para os 88 candidatos. A solução exata serve só para verificação e não entra em
-nenhuma etapa anterior (pool, regressão, QUBO, escolha do preço). Ela é calculada duas vezes: na rede inteira, para saber se o guloso achou o ótimo, e dentro
-do pool de 22 nós, para saber se a compressão para 22 qubits perdeu o ótimo, que é o melhor
-resultado que o QAOA pode alcançar. A Tabela~\ref{tab:minimos} reúne o menor número de
-sensores encontrado por cada método.
+Minimizar a soma dos bits com uma restrição linear de separação por par permite
+resolver o problema por programação inteira. Usamos o HiGHS, via
+\texttt{scipy.optimize.milp}, nos 88 candidatos e no pool de 22. Essa auditoria
+ocorre depois da busca e certifica o mínimo de 13 sensores em ambos os conjuntos.
+Assim, a redução preservou o ótimo para os cenários modelados. O guloso e o QAOA
+atingem esse mínimo nesta instância
+(Tabela~\ref{tab:minimos}).
 
 \begin{table}[htbp]
   \centering
   \small
-  \caption{Menor número de sensores que detecta e distingue os 25 vazamentos detectáveis,
-  por método. O QAOA e o sorteio são julgados pela violação verdadeira $V$; a última coluna
-  diz quantas configurações medidas atingiram o mínimo de cada um. Tempos em CPU de 12
-  núcleos; o do QAOA inclui a otimização dos ângulos nas 10 execuções.}
+  \caption{Menor número de sensores viável por método. Tempos em CPU de 12 núcleos.
+  O tempo do QAOA inclui a otimização dos ângulos nas 10 execuções.}
   \label{tab:minimos}
   \setlength{\tabcolsep}{4pt}
   \begin{tabular}{@{}lccr>{\raggedright\arraybackslash}p{4.2cm}@{}}
@@ -671,126 +481,74 @@ sensores encontrado por cada método.
   \end{tabular}
 \end{table}
 
-Nesta instância o guloso já acha o ótimo: o mínimo exato na rede inteira também é 13. O
-pool de 22 nós, construído sem olhar nenhuma solução (Seção~\ref{sec:pool}), preserva esse
-ótimo. E o QAOA mediu configurações viáveis de 13 sensores, ou seja, alcançou o ótimo
-global, enquanto o sorteio uniforme com o mesmo número total de configurações (20\,000)
-não passou de 14.
-
-O resultado do QAOA precisa ser lido com a contagem ao lado. As soluções de 13 sensores
-apareceram em apenas 2 dos 20\,000 \emph{shots}, ambas na execução $P=2$, $p=2$; a massa
-das medições viáveis está entre 15 e 17 sensores. Num patamar acima, o QAOA mediu 136
-configurações viáveis com 14 sensores contra 32 do sorteio ($\approx 4\times$), e 2\,404
-viáveis no total contra 249 ($\approx 10\times$). Soluções de 13 sensores são raras, mas não
-excepcionais: o sorteio de 2\,000 configurações da Tabela~\ref{tab:qaoa} também encontrou
-uma. Os solvers clássicos resolvem o problema inteiro em cerca de um
-segundo, enquanto o QAOA simulado leva cerca de 25 minutos; o objetivo aqui é medir o quanto o
-circuito concentra a amostragem nas boas soluções, não competir em tempo.
+As duas configurações ótimas do QAOA foram medidas com $P=2$ e duas camadas.
+Foram 2\,404 medições viáveis no QAOA (2\,329 configurações distintas) e 249
+no sorteio. Com exatamente 14 sensores, houve 136 medições viáveis contra 32.
+O sorteio chegou a 14 sensores. Os dois ótimos do QAOA são insuficientes para
+estimar o efeito do circuito sobre a frequência de soluções ótimas.
 
 \subsection{Onde ficam os sensores}
 
-O ótimo não é único. A Figura~\ref{fig:sol_exata} mostra a solução devolvida pelo solver
-exato, e a Figura~\ref{fig:sol_qaoa}(a) a melhor configuração medida pelo QAOA; ambas têm 13
-sensores e são diferentes entre si e da solução do guloso. As três compartilham os nós 15,
-127, 129, 131 e 184, e a do QAOA e a exata compartilham também 143 e 225. Os nós 127 e 129
-ficam junto ao Tanque~3, o 131 na ponta do ramal que sai dele, e 15 e 143 no ramal leste: as
-três soluções concordam nessa região e diferem nos demais nós.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=0.75\linewidth]{09_solucao_exata.png}
-  \caption{Uma solução ótima com 13 sensores, encontrada pela programação inteira exata sobre
-  os 88 candidatos (verificação; não usada na construção do problema quântico).}
-  \label{fig:sol_exata}
-\end{figure}
-
-A Figura~\ref{fig:sol_qaoa}(b) mostra a preferência do QAOA entre as respostas boas, sem
-depender de uma única medição: a fração dos 138 \emph{shots} viáveis com até 14 sensores em
-que cada nó do pool recebe sensor. O obrigatório 113 aparece em todos; 129, 127, 131, 143 e
-15 aparecem em 86\% a 96\%. São justamente os nós de nota $g$ mais negativa na poda por
-regressão (Tabela~\ref{tab:poda22}), o que é coerente: a QUBO usa a mesma aproximação
-quadrática da violação, e o circuito favorece os nós que ela aponta como insubstituíveis. No
-outro extremo, 213, 231 e 211 são os menos frequentes (31\% a 42\%).
+A Figura~\ref{fig:sol_qaoa}(a) mostra uma das duas configurações ótimas distintas
+medidas pelo QAOA. Elas compartilham os nós 15, 113, 127, 129, 131, 143, 225 e
+253. No painel (b), contamos a frequência de cada posição em 138 medições viáveis
+com 13 ou 14 sensores. O nó obrigatório 113 aparece em todas. Os nós 129, 127,
+131, 143 e 15 aparecem em 86\% a 96\% das medições e receberam notas fortemente
+negativas na poda por regressão
+(Tabela~\ref{tab:poda22}).
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{08_solucao_qaoa.png}
-  \caption{Nós escolhidos pelo QAOA. (a) Melhor configuração medida: a viável com menos
-  sensores (13). (b) Frequência com que cada nó do pool recebe sensor nos 138 \emph{shots}
-  viáveis com até 14 sensores, somando todas as execuções; os nós fora do pool estão em
-  cinza.}
+  \caption{Nós escolhidos pelo QAOA. (a) Uma configuração ótima com 13 sensores.
+  (b) Frequência de cada nó nas 138 medições viáveis com até 14 sensores, somando
+  todas as execuções. Em cinza, os nós fora do pool.}
   \label{fig:sol_qaoa}
 \end{figure}
 
 % ============================================================================
+\FloatBarrier
 \section{Discussão e limitações}
 \label{sec:limitacoes}
-% ============================================================================
 
-\subsection{O que o QAOA mostra}
+Com $P$ baixo, o circuito tende a amostrar configurações pequenas, muitas
+inviáveis. Com $P$ alto, tende a obter mais medições viáveis à custa de sensores
+adicionais. A varredura explora esse compromisso e exige repetir a otimização.
+A frequência de soluções mínimas também depende da amostra usada para ajustar a
+QUBO. As contagens reportadas são da execução do notebook
+\texttt{pipeline\_Net3.ipynb}.
 
-A cadeia completa, dos dados de pressão à matriz de sensibilidade, à QUBO, ao Ising, ao
-circuito e à medição, funciona de ponta a ponta: o QAOA mediu configurações de 13 sensores
-que detectam e distinguem os 25 vazamentos detectáveis, e a programação inteira confirma
-que 13 é o mínimo. O ganho consistente, porém, não está no ótimo, que apareceu em 2 de
-20\,000 medições. Está na concentração de soluções viáveis: cerca de 10 vezes mais que o
-sorteio no total e 4 vezes mais com 14 sensores. O circuito desloca a distribuição para a
-região viável, mas, com $p \le 2$, ela continua larga e centrada acima do mínimo.
+A redução do pool preservou o mínimo nesta instância. Em outras redes, a poda
+pode eliminar posições que parecem redundantes em média, mas das quais um par
+difícil depende em conjunto. A comparação com o sorteio iguala o número de
+configurações avaliadas, enquanto os custos de preparação são diferentes
+(Tabela~\ref{tab:minimos}). Em hardware quântico, estimar por amostragem a
+energia calculada aqui pelo vetor de estado acrescentaria variabilidade à
+otimização dos ângulos.
 
-Dois fatores limitam a chegada ao ótimo. O primeiro é a aproximação $\hat V$: ela ordena bem
-as configurações em geral, mas distingue mal as quase ótimas (Seção~\ref{sec:qubo}), e o QAOA
-minimiza $\hat V$, não $V$. O segundo é o preço: valores baixos de $P$ levam a configurações
-inviáveis, e valores altos compram viabilidade com sensores a mais. A varredura de $P$
-contorna, mas não resolve, a falta de um critério para escolher o preço sem conhecer a
-solução.
+A cobertura é condicionada à triagem inicial por sensor. Com $\sigma=0{,}10$~m,
+metade dos episódios fica abaixo do limiar em todos os candidatos e sai do
+problema. Isso inclui dois vazamentos grandes nos nós de bomba 60 e 601. Ambos geram
+variações superiores a $3\sigma$ em seus próprios nós, dominados pelo
+acionamento das bombas. O ruído adotado corresponde a
+um cenário de boa instrumentação \cite{xdb304}. Na análise de sensibilidade, o
+número de episódios que passam pela triagem cai de 25 para 17 ao dobrar $\sigma$
+para 0{,}20~m. Agregar leituras no tempo poderia tornar parte dos sinais mais
+fracos detectável. A análise usa episódios simulados conhecidos e uma referência
+que inclui horas futuras rotuladas como livres de vazamento. Medir o desempenho
+em operação exigiria avaliar novos episódios com uma referência disponível no
+instante da leitura.
 
-\subsection{O pool e a comparação justa}
-
-A redução para 22 qubits é o passo mais delicado do método. Se o pool fosse escolhido a
-partir de uma solução conhecida, o QAOA apenas a reencontraria e a comparação com o sorteio
-seria otimista por construção. As notas usadas aqui dependem só da matriz de distâncias, e a
-verificação exata, feita depois, mostra que o pool ainda contém uma solução de 13 sensores.
-A regressão da poda, no entanto, não garante isso em outras instâncias: nós redundantes
-individualmente podem ser necessários em conjunto.
-
-\subsection{Escala}
-
-O limite de 22 qubits vem da simulação, não do problema: o vetor de estado tem $2^n$
-amplitudes, e $\langle H_C\rangle$ foi calculado exatamente a partir dele. Para redes maiores,
-ou em hardware quântico, a energia teria de ser estimada por amostragem, com o ruído
-estatístico correspondente na otimização dos ângulos. Os solvers clássicos resolvem esta
-instância em cerca de um segundo; o interesse do experimento está em medir o quanto o
-circuito concentra a amostragem nas boas soluções, não em competir em tempo.
-
-\subsection{Vazamentos indetectáveis}
-
-Metade dos vazamentos (25 de 50) não altera a pressão de nenhum nó o bastante para ser
-detectada com o ruído de sensor considerado ($\sigma=0{,}1$~m). Essa é uma limitação da
-instrumentação, que nenhum posicionamento resolve; sensores mais precisos ou medições de
-vazão seriam necessários para cobri-los. O valor de $\sigma$ é otimista frente à
-exatidão nominal de transdutores de baixo custo \cite{xdb304}: com sensores mais ruidosos,
-menos vazamentos seriam detectáveis, e o problema de posicionamento ficaria menor.
-
-% ============================================================================
 \section{Conclusão}
-% ============================================================================
 
-Formulamos o posicionamento de sensores de vazamento na rede-exemplo 3 do EPANET como um
-problema de
-cobertura mínima: o menor conjunto de nós que detecta e distingue os 25 vazamentos
-detectáveis. Os 88 candidatos foram reduzidos a 22 qubits sem usar nenhuma solução do
-problema, a violação das restrições foi aproximada por uma QUBO ajustada por regressão, e
-o QAOA simulado, com número livre de sensores controlado por um preço, encontrou
-configurações de 13 sensores. A programação inteira confirma que 13 é o ótimo global e que
-o pool o preserva. O ótimo foi raro entre as medições, mas o QAOA mediu cerca de 10 vezes
-mais soluções viáveis que um sorteio uniforme do mesmo tamanho.
+O QAOA simulado em 22 qubits alcançou o mínimo certificado de 13 sensores.
+Nesta execução, o efeito mais claro do circuito foi concentrar as medições em
+configurações viáveis, especialmente acima do orçamento mínimo de sensores.
+A baixa frequência de soluções ótimas motiva melhorar a aproximação da
+violação perto do limiar e investigar como escolher a penalidade com menos
+execuções.
 
-Os próximos passos seguem das limitações acima: melhorar a aproximação $\hat V$ perto do
-ótimo, testar mais camadas e critérios para escolher o preço sem conhecer a solução,
-estimar a energia por amostragem, como exigiria um hardware real, e aplicar o método a
-redes maiores e a vazamentos com ruído de medição realista.
-
-% ============================================================================
+\clearpage
 \bibliographystyle{sbc}
 \bibliography{artigo}
 
