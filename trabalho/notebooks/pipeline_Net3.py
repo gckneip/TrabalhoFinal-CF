@@ -260,7 +260,7 @@ def desenhar_rede(ax, cor_no, tamanho_no=30, destacar=None, titulo="", legenda=N
 
 fig, ax = plt.subplots(figsize=(10, 10))
 desenhar_rede(ax, ["tab:red" if n in NOS_BOMBA else ("tab:orange" if n in VAZAMENTOS else "tab:green") for n in NOS],
-              titulo="Rede Net3 (92 nós)",
+              titulo="Rede-exemplo 3 do EPANET (92 nós)",
               legenda=[("nó com episódio de vazamento", "tab:orange", 30), ("nó sem vazamento", "tab:green", 30),
                        ("nó de bomba (sem sensor, D04)", "tab:red", 30)])
 salvar_figura("02_mapa.png"); plt.show()
