@@ -9,10 +9,10 @@
 # (22 candidatos × 325 pares de cenários). No cenário de sensor "melhor" (D26), `saidas_melhor/` e 528 pares.
 # A faixa de k estudada é centrada no guloso do notebook 00 (`K_BASE`: 13 no principal, 16 no "melhor").
 #
-# **Fonte do pool (D25, D29, D32).** `FONTE_POOL` escolhe o pool de 22 qubits: "adaptativo" (padrão, D20),
+# **Fonte do pool (D25, D29, D33).** `FONTE_POOL` escolhe o pool de 22 qubits: "adaptativo" (padrão, D20),
 # "estatico" (critério estático reprodutível de D25, maior que 22 nós e só testado por inteiro, sem
 # truncar), "podado" (pool coletivo de D27 podado pela regressão F2, sem circularidade, D29) ou
-# "estatico_complementar" (ranking estático com termo de complementaridade pairwise, D32). Fontes diferentes
+# "estatico_complementar" (ranking estático com termo de complementaridade pairwise, D33). Fontes diferentes
 # da padrão gravam em `saidas/pool_<fonte>/`. Os textos de leitura abaixo descrevem o pool adaptativo; os
 # números do pool podado estão em D29 e nos logs de `saidas/pool_podado/`.
 #
@@ -95,14 +95,14 @@ assert BASE["parametros"].get("CENARIO_SENSOR", "bom") == CENARIO_SENSOR, "base_
 K_BASE = len(BASE["baseline_rede"])   # D26: nº de sensores do guloso clássico (13 com σ = 0,10 m); centra as faixas de k
 print(f"Cenário de sensor: {CENARIO_SENSOR} (σ = {BASE['parametros']['SIGMA_SENSOR']} m) | guloso: {K_BASE} sensores")
 
-# ---------------- Fonte do pool (ver DECISOES.md, D25, D29, D32) ----------------
+# ---------------- Fonte do pool (ver DECISOES.md, D25, D29, D33) ----------------
 # "adaptativo" (padrão, inalterado): pool de 22 por cobertura redundante (D13/D17/D20), mesma família de
 #   algoritmo da resposta final (circularidade fraca, D23 item 5).
 # "estatico": pool sem etapa adaptativa (D24/D25) — maior que MAX_QUBITS, exige mais memória/tempo de
 #   simulação (ver DECISOES.md); só mude para "estatico" com recursos para simular esse nº de qubits.
 # "podado": pool coletivo (D27) podado para MAX_QUBITS nós pela regressão F2 (D29), sem circularidade.
 # "estatico_complementar": pool de 22 por ranking estático + termo de complementaridade pairwise nos pares
-#   difíceis (D32) — cabe no orçamento de qubits sem usar nenhuma etapa adaptativa/sequencial; dentro
+#   difíceis (D33) — cabe no orçamento de qubits sem usar nenhuma etapa adaptativa/sequencial; dentro
 #   dele a linha de base clássica precisa de 14 sensores (1 a mais que o gabarito de 13).
 # A variável FONTE_POOL é definida na configuração de pastas, acima.
 if FONTE_POOL == "adaptativo":

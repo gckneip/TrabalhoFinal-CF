@@ -666,7 +666,7 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
   4. **QUBO com k livre** (D16, D18-B, D22): F2 com termos lineares ajustada numa amostra com k uniforme em 6–20, calibração V ≈ α·V̂ + β, validação numa amostra nova e a tabela do que cada P favorece.
   5. **QAOA da Opção B** (D23, D30): |+⟩^⊗22, mixer R_X, p ≤ 2, varredura P ∈ {1, 2, 4, 8, 16}, avaliação de cada shot pela V verdadeira, configurações viáveis e nós escolhidos, mapa da solução e comparação com o acaso de mesmo orçamento.
 - **Para o Colab**: instala `qiskit>=2,<3` e `qiskit-aer` se faltarem; baixa `main_dataset.csv` e `Net3.inp` do repositório público no GitHub se não os achar localmente; grava figuras e `resultado_pipeline.pkl` em `saidas/pipeline/`. `MODO_RAPIDO = True` roda só P ∈ {2, 4, 8} (≈ 60% do tempo).
-- **Ficaram de fora** (por pedido do grupo): Opção A, formulações F1/F3/F4, pool adaptativo (D20), campeões (D28), setorização, cenário σ = 0,04 m, auditoria exata e verificação QUBO = Ising.
+- **Ficaram de fora** (por pedido do grupo): Opção A, formulações F1/F3/F4, pool adaptativo (D20), campeões (D28), setorização, cenário σ = 0,04 m, auditoria exata e verificação QUBO = Ising. (A auditoria exata voltou depois, em D32, a pedido do grupo para o artigo.)
 - **Diferença em relação ao notebook 01**: o pool é idêntico ao de D29, mas a QUBO não. No 01, as amostras de ajuste vêm do mesmo gerador aleatório que antes sorteou as amostras da Opção A; aqui o gerador começa direto na Opção B. As duas QUBOs são estatisticamente equivalentes (Spearman 0,92 na amostra de teste; fração viável no topo 1%: 7% em P = 4, 27% em P = 8 e 33% em P = 16, contra 7%, 23% e 43% no 01), mas os ângulos e as medições mudam. Cada execução (P, p) agora tem sorteio próprio (`default_rng([SEMENTE, 100·P, p])`), então o modo rápido reproduz exatamente as execuções correspondentes da varredura completa.
 - **Resultado (σ = 0,10 m, QAOA em 22 min com 12 núcleos)**:
 
@@ -689,7 +689,19 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
 - **Limitações**: o resultado em k = 13 depende da amostra da regressão (acima); o modo rápido foi definido depois de ver que P = 1 e 16 não acharam 13 em nenhuma das duas rodadas registradas, então serve só para encurtar a execução, e a resposta oficial é a da varredura completa; o tempo no Colab gratuito (2 núcleos) não foi medido.
 - **Status**: adotada como notebook de entrega.
 
-## D32 — Termo de complementaridade pairwise no ranking estático: primeiro critério não-adaptativo viável em 22 qubits
+## D32 — Auditoria exata e figuras do artigo dentro da pipeline oficial
+
+- **Contexto**: os resultados do artigo passam a vir só da pipeline oficial (D31). O artigo precisa mostrar a solução clássica **exata** na rede, a solução do QAOA na rede (a melhor medida e a preferência entre as boas medições), uma tabela com o menor número de sensores de cada método e as tabelas intermediárias da construção do pool. D31 tinha deixado a auditoria exata de fora.
+- **Decisão**:
+  1. **Seção 7 da pipeline, "Auditoria: o mínimo exato"**: o problema de D20 é uma programação linear inteira (min Σx_i com Σ_i d_i,jk x_i ≥ τ por par), resolvida com `scipy.optimize.milp` (HiGHS) na rede inteira (88 candidatos) e dentro do pool de 22. Ela roda **depois** do QAOA e nada antes a usa (D17). Responde: o guloso achou o ótimo? o pool preservou o ótimo? o QAOA chegou nele?
+  2. **Tabela-resumo (seção 8)**: método, candidatos, menor nº de sensores, tempo e quantas configurações atingiram esse mínimo (guloso, exato na rede, exato no pool, QAOA, sorteio uniforme de mesmo orçamento).
+  3. **Figuras novas**: `09_solucao_exata.png` (solução da programação inteira) e `08_solucao_qaoa.png` com dois painéis: (a) a configuração viável de menos sensores medida (em empate, a mais medida) e (b) a frequência de cada nó do pool nos shots viáveis com k ≤ k_min + `FOLGA_K_FREQUENCIA` (= 1). O painel (b) não depende de uma única medição. Os mapas ganharam legenda e as figuras passam a ser gravadas com `DPI_FIGURAS` = 200.
+  4. **Tabelas intermediárias do pool**: a pipeline mostra as duas notas do ranking individual (soma e campeão, top 10 de cada), os 32 do pool estático, a insubstituibilidade dos 29 do pool coletivo e a nota g da poda. O artigo traz essas tabelas escritas diretamente no `.tex`.
+- **Por quê**: sem o mínimo exato, "13 sensores" é só um limite superior do guloso; com ele, a tabela do artigo diz se cada método chegou ao ótimo. A frequência por nó mostra a preferência do QAOA de forma mais robusta que uma configuração medida 1 vez.
+- **Resultado (σ = 0,10 m)**: mínimo exato = 13 na rede inteira (≈ 1 s) e 13 dentro do pool; o guloso é ótimo nesta instância, o pool preserva o ótimo e o QAOA o alcança (2 de 20 000 shots). Uma solução exata: (15, 50, 109, 127, 129, 131, 139, 143, 184, 209, 219, 225, 241). Guloso, exato e QAOA compartilham 15, 127, 129, 131 e 184. Os nós mais frequentes nas boas medições do QAOA (113 em 100%; 129, 127, 131, 143, 15 em 86–96%) são o obrigatório e os de g mais negativo na poda (D29).
+- **Status**: adotada.
+
+## D33 — Termo de complementaridade pairwise no ranking estático: primeiro critério não-adaptativo viável em 22 qubits
 
 - **Contexto**: D24/D25 mostraram que um ranking **por nó isolado** nunca chega perto de 22 — o menor pool viável, mesmo escolhido só pelo tamanho (R=1,0), precisa de 26 nós, e nenhum prefixo de 22 cobre os 325 pares. A leitura de D25 atribuiu isso a **complementaridade**: pares de sensores que juntos cobrem um par de vazamento que nenhum dos dois cobre sozinho, invisível a uma estatística por nó. Esta entrada testa se acrescentar essa informação ao ranking (ainda sem nenhuma etapa adaptativa/sequencial) resolve o problema.
 - **Termo de complementaridade**: para um subconjunto de pares de cenários *P* e um par de candidatos (i, j), `C_ij = #{(ℓ,ℓ') ∈ P : d_i,ℓℓ' < τ ∧ d_j,ℓℓ' < τ ∧ d_i,ℓℓ' + d_j,ℓℓ' ≥ τ}` — quantos pares de *P* nenhum dos dois cobre sozinho, mas cobrem juntos. A complementaridade do nó *i* é `Σ_j C_ij`. É uma estatística de **pares** (O(n²) sobre os 88 candidatos), calculada uma única vez — não depende de nenhum conjunto já selecionado, então não reintroduz a etapa sequencial do guloso adaptativo (D13/D20).
@@ -707,8 +719,8 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
 
 ## Decisões ainda pendentes
 
-- Critério do pool de candidatos para o objetivo "mínimo de sensores" (D17, D20, D24, D25, D32): campeões × cobertura redundante × pool estático maior (32+ qubits) × pool estático com complementaridade (22 qubits, D32, 14 sensores) — o pool adaptativo continua o único usado de fato pelo QAOA nesta entrega.
-- Rerodar o QAOA (Opções A e B, notebooks 02/03) com `FONTE_POOL = "estatico_complementar"` (D32) e comparar amplificação/qualidade contra o pool adaptativo — pool genuinamente não-sequencial, mesmo orçamento de 22 qubits.
+- Critério do pool de candidatos para o objetivo "mínimo de sensores" (D17, D20, D24, D25, D33): campeões × cobertura redundante × pool estático maior (32+ qubits) × pool estático com complementaridade (22 qubits, D33, 14 sensores) — o pool adaptativo continua o único usado de fato pelo QAOA nesta entrega.
+- Rerodar o QAOA (Opções A e B, notebooks 02/03) com `FONTE_POOL = "estatico_complementar"` (D33) e comparar amplificação/qualidade contra o pool adaptativo — pool genuinamente não-sequencial, mesmo orçamento de 22 qubits.
 - Papel da setorização diante de D20 (ela custa sensores).
 - Mixer (XY em cadeia × anel), profundidade p, otimizador e inicialização dos parâmetros — Opção A (D21) continua em revisão.
 - Varrer P mais fino perto de 4 (e acima) na Opção B (D23), para ver se a amplificação continua subindo ou satura.
@@ -716,7 +728,7 @@ Os números marcados com *(prelim.)* foram obtidos em análises exploratórias e
 - Testar se incluir uma medida de redundância/correlação entre nós no ranking estático (D25) reduz o tamanho natural do pool sem perder a qualidade (hoje R < 1,5 encolhe o pool mas perde a solução de 13).
 - Formatos além do "prefixo de uma lista fixa" para chegar a ~22 sem circularidade (D27, D28; **resolvido para σ = 0,10 m pela poda por regressão, D29**): a escolha por par (campeões, D28) chega a 24 nós com σ = 0,1, mas depende da regra de empate e falha com σ = 0,04. A cobertura local por par (adicionar o 2º, 3º… melhor nó de cada par até ele atingir τ, viável por construção) foi testada só em protótipo: 38 nós na rede inteira e 29 dentro do pool de 32, com 13 sensores, sem regra de empate explícita. Cortes por dominância não reduzem nada (nenhum nó dominado no pool de 32 nem na rede inteira).
 - Varrer R mais fino entre 1,25 e 1,50 no critério estático (D25), para localizar com mais precisão onde a qualidade (recuperar 13) começa a se sustentar.
-- Testar se um limiar diferente de `QUANTIL_PARES_DIFICEIS` (D32) reduz ainda mais o número de sensores necessários dentro do pool de 22 com complementaridade (hoje 14, não 13).
+- Testar se um limiar diferente de `QUANTIL_PARES_DIFICEIS` (D33) reduz ainda mais o número de sensores necessários dentro do pool de 22 com complementaridade (hoje 14, não 13).
 - Poda por regressão (D29) no cenário σ = 0,04 m (pool coletivo de 70 nós) e inclusão do pool podado na auditoria do notebook 00b.
 - Pool principal do artigo: adaptativo (D20) ou podado (D29). No podado, decidir se vale aumentar os shots da Opção A com k = 13 (viáveis ≈ 0,1%). A calibração a priori de P falhou e foi substituída por varredura (D30).
 - Recalibrar os preços P da Opção B no cenário "melhor" (D26): com 528 pares, P ∈ {1, 2, 4} leva o QAOA a k ≈ 12–13, abaixo do mínimo viável (16). Testar P maiores (8, 16), escolhidos pela amostragem clássica do notebook 01 e não pelo resultado do QAOA (D17).
